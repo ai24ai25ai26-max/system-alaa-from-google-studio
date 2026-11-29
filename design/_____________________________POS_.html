@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+
+<html dir="rtl" lang="ar"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&amp;family=Tajawal:wght@400;500;700&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "on-surface-variant": "#59413d", "tertiary": "#006398", "tertiary-fixed": "#cce5ff", "on-secondary-fixed": "#3a0b00", "primary-container": "#ff6b57", "outline": "#8d716c", "secondary-fixed": "#ffdbd0", "on-background": "#131b2e", "on-error": "#ffffff", "surface-container-highest": "#dae2fd", "inverse-primary": "#ffb4a8", "error-container": "#ffdad6", "on-tertiary-fixed": "#001d31", "on-primary-fixed-variant": "#8c170e", "secondary-fixed-dim": "#ffb59e", "on-secondary": "#ffffff", "surface-container-low": "#f2f3ff", "outline-variant": "#e1bfba", "error": "#ba1a1a", "tertiary-fixed-dim": "#93ccff", "primary": "#ae3123", "inverse-surface": "#283044", "on-primary-fixed": "#410000", "on-tertiary": "#ffffff", "on-tertiary-container": "#003655", "on-secondary-fixed-variant": "#7f2a0d", "surface-container-lowest": "#ffffff", "primary-fixed": "#ffdad4", "surface-tint": "#ae3123", "on-secondary-container": "#722104", "surface-container-high": "#e2e7ff", "on-tertiary-fixed-variant": "#004b73", "secondary-container": "#fd8863", "inverse-on-surface": "#eef0ff", "on-primary": "#ffffff", "surface-dim": "#d2d9f4", "surface-variant": "#dae2fd", "secondary": "#9f4122", "on-surface": "#131b2e", "surface-bright": "#faf8ff", "primary-fixed-dim": "#ffb4a8", "surface-container": "#eaedff", "on-error-container": "#93000a", "surface": "#faf8ff", "background": "#faf8ff", "tertiary-container": "#40a2e7", "on-primary-container": "#6c0000" }, "borderRadius": { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, "spacing": { "space-xl": "2.5rem", "space-md": "1rem", "space-lg": "1.5rem", "space-sm": "0.5rem", "space-xs": "0.25rem", "gutter-mobile": "0.75rem", "margin": "2rem", "gutter": "1.25rem", "margin-mobile": "1rem" }, "fontFamily": { "headline-sm": ["Cairo"], "body-lg": ["Tajawal"], "label-lg": ["Cairo"], "label-md": ["Cairo"], "body-md": ["Tajawal"], "headline-lg-mobile": ["Cairo"], "headline-md": ["Cairo"], "body-sm": ["Tajawal"], "headline-xl": ["Cairo"], "headline-xl-mobile": ["Cairo"], "label-sm": ["Cairo"], "headline-lg": ["Cairo"] }, "fontSize": { "headline-sm": ["18px", {"lineHeight": "28px", "fontWeight": "600"}], "body-lg": ["16px", {"lineHeight": "26px", "fontWeight": "500"}], "label-lg": ["14px", {"lineHeight": "20px", "fontWeight": "600"}], "label-md": ["12px", {"lineHeight": "18px", "fontWeight": "600"}], "body-md": ["14px", {"lineHeight": "22px", "fontWeight": "400"}], "headline-lg-mobile": ["24px", {"lineHeight": "34px", "fontWeight": "700"}], "headline-md": ["22px", {"lineHeight": "32px", "fontWeight": "700"}], "body-sm": ["12px", {"lineHeight": "18px", "fontWeight": "400"}], "headline-xl": ["36px", {"lineHeight": "48px", "fontWeight": "800"}], "headline-xl-mobile": ["28px", {"lineHeight": "38px", "fontWeight": "800"}], "label-sm": ["11px", {"lineHeight": "16px", "fontWeight": "600"}], "headline-lg": ["30px", {"lineHeight": "40px", "fontWeight": "700"}] } } } }</script></head><body class="bg-background font-body-md text-body-md text-on-surface antialiased"><aside class="fixed right-0 top-0 h-screen w-72 bg-surface-container-lowest/85 backdrop-blur-2xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-50 flex flex-col justify-between overflow-y-auto"><div class="p-space-md"><div class="flex items-center gap-space-sm pb-space-md mb-space-sm"><div class="w-10 h-10 rounded-xl bg-primary-container/20 flex items-center justify-center p-1"><img alt="Logo" class="w-full h-full object-contain rounded-lg" src="https://lh3.googleusercontent.com/aida/ALJJyrCORU0R1BH_T2pPDXaZZQJDLoNjgXonSDUq87IlObkcxO0GD3GhwkLjFBQax-L6RberV3VGUmCPjQfMcMgoSGBTw7wykLU5aRxEjYV8BNzvF9nFJb0Sr3NyIkKTNZZb0Io_4lQLlcT6RaZugautWT95qTtdBiVQ0P8F9CyAf2oIg50FWJ1CLYjoWwIu2clp16DwQUAh4g5qKTakUJfjclU_WEv-VMb7W6DxrHOXb0U"/></div><div><span class="font-headline-sm text-headline-sm text-on-surface block leading-tight">علاء الدين</span><span class="font-label-sm text-label-sm text-outline block">نظام الإدارة اليومية الذكي</span></div></div><nav class="flex flex-col gap-space-xs" data-active-classes="bg-primary-container text-on-primary font-bold shadow-[0_4px_14px_rgba(255,107,87,0.35)]"><a class="flex items-center gap-space-sm px-space-sm py-2 rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="dashboard" href="#"><span class="material-symbols-outlined text-xl">dashboard</span><span class="font-label-lg text-label-lg">لوحة التحكم</span></a><a class="flex items-center gap-space-sm px-space-sm py-2 rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="orders-sales" href="#"><span class="material-symbols-outlined text-xl">receipt_long</span><span class="font-label-lg text-label-lg">سجل الطلبات والمبيعات</span></a><a aria-current="page" class="flex items-center gap-space-sm px-space-sm py-2 rounded-xl transition-all bg-primary-container text-on-primary font-bold shadow-[0_4px_14px_rgba(255,107,87,0.35)]" data-path="pos-cashier" href="#"><span class="material-symbols-outlined text-xl">point_of_sale</span><span class="font-label-lg text-label-lg">نقطة البيع السريعة (POS)</span></a><a class="flex items-center gap-space-sm px-space-sm py-2 rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="inventory" href="#"><span class="material-symbols-outlined text-xl">inventory_2</span><span class="font-label-lg text-label-lg">إدارة المنتجات والمخزون</span></a><a class="flex items-center gap-space-sm px-space-sm py-2 rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="customers" href="#"><span class="material-symbols-outlined text-xl">groups</span><span class="font-label-lg text-label-lg">إدارة العملاء</span></a><a class="flex items-center gap-space-sm px-space-sm py-2 rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="suppliers" href="#"><span class="material-symbols-outlined text-xl">local_shipping</span><span class="font-label-lg text-label-lg">إدارة الموردين</span></a><a class="flex items-center gap-space-sm px-space-sm py-2 rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="expenses" href="#"><span class="material-symbols-outlined text-xl">account_balance_wallet</span><span class="font-label-lg text-label-lg">المصروفات التشغيلية</span></a><a class="flex items-center gap-space-sm px-space-sm py-2 rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="treasury" href="#"><span class="material-symbols-outlined text-xl">payments</span><span class="font-label-lg text-label-lg">حركة الخزينة والمدفوعات</span></a><a class="flex items-center gap-space-sm px-space-sm py-2 rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="reports" href="#"><span class="material-symbols-outlined text-xl">analytics</span><span class="font-label-lg text-label-lg">التقارير وصافي الأرباح</span></a><a class="flex items-center gap-space-sm px-space-sm py-2 rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="user-management" href="#"><span class="material-symbols-outlined text-xl">manage_accounts</span><span class="font-label-lg text-label-lg">إدارة المستخدمين</span></a><a class="flex items-center gap-space-sm px-space-sm py-2 rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="settings" href="#"><span class="material-symbols-outlined text-xl">settings</span><span class="font-label-lg text-label-lg">إعدادات النظام</span></a></nav></div><div class="p-space-md m-space-sm rounded-xl bg-surface-container/70 backdrop-blur-md flex items-center justify-between shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="flex items-center gap-space-sm"><div class="relative"><div class="w-9 h-9 rounded-full overflow-hidden bg-surface-container-high"><span class="material-symbols-outlined text-3xl text-outline">account_circle</span></div><span class="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 rounded-full ring-2 ring-surface-container-lowest"></span></div><div class="overflow-hidden"><span class="font-label-md text-label-md text-on-surface font-bold block truncate">م. أحمد السعيد</span><span class="font-label-sm text-label-sm text-outline block truncate">المدير العام (Admin)</span></div></div><button class="text-outline hover:text-primary transition-colors" type="button"><span class="material-symbols-outlined text-xl">logout</span></button></div></aside><div class="pr-72 min-h-screen flex flex-col bg-background"><header class="fixed top-0 right-72 left-0 h-16 bg-surface-container-lowest/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-40 flex items-center justify-between px-margin"><div class="flex items-center gap-space-md flex-1 max-w-lg"><div class="relative w-full"><span class="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 text-outline text-lg">search</span><input class="w-full pr-10 pl-4 py-1.5 rounded-xl bg-surface-container-low/70 text-on-surface placeholder:text-outline font-body-sm text-body-sm focus:outline-none focus:bg-surface-container-lowest transition-all" placeholder="بحث سريع في الفواتير، الأصناف، أو العملاء (Ctrl+K)..." type="text"/></div></div><div class="flex items-center gap-space-sm"><div class="hidden xl:flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-700 font-label-sm text-label-sm"><span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span><span>سحابي متزامن 🟢</span></div><div class="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-container-high/60 text-on-surface-variant font-label-sm text-label-sm"><span class="material-symbols-outlined text-sm text-outline">toggle_on</span><span>وضع التجربة</span></div><a class="hidden sm:inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-surface-container-high text-on-surface font-label-md text-label-md hover:bg-surface-container-highest transition-all" data-path="pos-cashier" href="#"><span class="material-symbols-outlined text-base text-primary-container">bolt</span><span>كاشير POS</span></a><button class="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl bg-primary-container text-on-primary font-label-md text-label-md shadow-[0_4px_12px_rgba(255,107,87,0.3)] hover:brightness-105 transition-all" type="button"><span class="material-symbols-outlined text-base">add</span><span>طلب جديد</span></button><div class="flex items-center gap-1"><button class="w-9 h-9 rounded-xl flex items-center justify-center text-outline hover:text-on-surface hover:bg-surface-container-low transition-colors" type="button"><span class="material-symbols-outlined text-xl">notifications</span></button><button class="w-9 h-9 rounded-xl flex items-center justify-center text-outline hover:text-on-surface hover:bg-surface-container-low transition-colors" type="button"><span class="material-symbols-outlined text-xl">dark_mode</span></button></div><img alt="Profile" class="w-8 h-8 rounded-full object-cover" src="https://lh3.googleusercontent.com/aida/ALJJyrCORU0R1BH_T2pPDXaZZQJDLoNjgXonSDUq87IlObkcxO0GD3GhwkLjFBQax-L6RberV3VGUmCPjQfMcMgoSGBTw7wykLU5aRxEjYV8BNzvF9nFJb0Sr3NyIkKTNZZb0Io_4lQLlcT6RaZugautWT95qTtdBiVQ0P8F9CyAf2oIg50FWJ1CLYjoWwIu2clp16DwQUAh4g5qKTakUJfjclU_WEv-VMb7W6DxrHOXb0U"/></div></header><main class="w-full pt-16 px-margin pb-space-xl flex-1"><div class="flex flex-col w-full gap-space-lg">
+<!-- Top Command & Action Bar -->
+<div class="flex flex-col md:flex-row md:items-center justify-between gap-space-md p-space-md rounded-2xl bg-surface-container-lowest/80 backdrop-blur-xl shadow-sm">
+<div class="flex items-center gap-space-md flex-wrap">
+<div class="flex items-center gap-2">
+<span class="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-primary-container/15 text-primary">
+<span class="material-symbols-outlined text-2xl" style="font-variation-settings: 'FILL' 1;">point_of_sale</span>
+</span>
+<div>
+<div class="flex items-center gap-2">
+<h1 class="font-headline-sm text-headline-sm text-on-surface">نقطة البيع السريعة الفورية</h1>
+<span class="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 font-label-sm text-label-sm">الوردية #104 مفتوحة</span>
+</div>
+<p class="font-body-sm text-body-sm text-outline">جلسة الكاشير الحالية: كاشير 01 (م. أحمد) • خزينة المحل الرئيسية</p>
+</div>
+</div>
+</div>
+<!-- Quick Status Toggles & Shortcuts -->
+<div class="flex items-center gap-space-xs flex-wrap">
+<div class="flex items-center gap-1 bg-surface-container-low px-3 py-1.5 rounded-xl font-label-sm text-label-sm text-on-surface-variant">
+<span class="material-symbols-outlined text-base text-primary">keyboard</span>
+<span>اختصار الفاتورة: <kbd class="px-1.5 py-0.5 rounded bg-surface-container-highest text-on-surface font-mono font-bold">F10</kbd></span>
+</div>
+<div class="flex items-center gap-1 bg-surface-container-low px-3 py-1.5 rounded-xl font-label-sm text-label-sm text-on-surface-variant">
+<span class="material-symbols-outlined text-base text-tertiary">qr_code_scanner</span>
+<span>ماسح الباركود نشط تلقائياً</span>
+</div>
+<button class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface-container text-on-surface hover:bg-surface-container-high transition-all font-label-md text-label-md" type="button">
+<span class="material-symbols-outlined text-lg">pause_circle</span>
+<span>تعليق الطلب (Hold)</span>
+</button>
+<button class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface-container text-error hover:bg-error-container/30 transition-all font-label-md text-label-md" type="button">
+<span class="material-symbols-outlined text-lg">delete_sweep</span>
+<span>تصفير الشاشة</span>
+</button>
+</div>
+</div>
+<!-- Main POS Workspace Layout (Products Right, Cart Left for RTL) -->
+<div class="grid grid-cols-1 xl:grid-cols-12 gap-space-lg items-start">
+<!-- RIGHT COLUMN: Catalog & Fast Product Picker (7 Cols on Desktop) -->
+<div class="xl:col-span-7 flex flex-col gap-space-md order-2 xl:order-1">
+<!-- Search & Barcode Scan Deck -->
+<div class="p-space-md rounded-2xl bg-surface-container-lowest/80 backdrop-blur-xl shadow-sm flex flex-col gap-space-sm">
+<div class="relative w-full">
+<span class="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 text-primary text-xl">barcode_scanner</span>
+<input class="w-full pr-12 pl-24 py-3 rounded-xl bg-surface-container-low/80 text-on-surface placeholder:text-outline font-body-md text-body-md focus:bg-surface-container-lowest focus:outline-none focus:shadow-[0_0_0_3px_rgba(255,107,87,0.18)] transition-all" id="pos-search-input" placeholder="امسح الباركود بالجهاز، أو ابحث باسم الصنف، الكود التعريفي (SKU)..." type="text"/>
+<button class="absolute left-2.5 top-1/2 -translate-y-1/2 px-3 py-1.5 rounded-lg bg-surface-container-highest text-on-surface font-label-sm text-label-sm hover:bg-primary-container hover:text-on-primary transition-all" type="button">
+            مسح كاميرا
+          </button>
+</div>
+<!-- Filter Chips Carousel -->
+<div class="flex items-center gap-space-xs overflow-x-auto pb-1 scrollbar-none">
+<button class="filter-chip active flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary-container text-on-primary font-label-md text-label-md shadow-sm shrink-0 transition-all" type="button">
+<span class="material-symbols-outlined text-base">apps</span>
+<span>الكل (48)</span>
+</button>
+<button class="filter-chip flex items-center gap-1.5 px-4 py-2 rounded-xl bg-surface-container-low/70 hover:bg-surface-container text-on-surface-variant font-label-md text-label-md shrink-0 transition-all" type="button">
+<span class="material-symbols-outlined text-base text-primary">local_fire_department</span>
+<span>الأكثر طلباً</span>
+</button>
+<button class="filter-chip flex items-center gap-1.5 px-4 py-2 rounded-xl bg-surface-container-low/70 hover:bg-surface-container text-on-surface-variant font-label-md text-label-md shrink-0 transition-all" type="button">
+<span class="material-symbols-outlined text-base text-tertiary">devices</span>
+<span>إلكترونيات</span>
+</button>
+<button class="filter-chip flex items-center gap-1.5 px-4 py-2 rounded-xl bg-surface-container-low/70 hover:bg-surface-container text-on-surface-variant font-label-md text-label-md shrink-0 transition-all" type="button">
+<span class="material-symbols-outlined text-base text-secondary">spa</span>
+<span>عطور وجمال</span>
+</button>
+<button class="filter-chip flex items-center gap-1.5 px-4 py-2 rounded-xl bg-surface-container-low/70 hover:bg-surface-container text-on-surface-variant font-label-md text-label-md shrink-0 transition-all" type="button">
+<span class="material-symbols-outlined text-base text-outline">checkroom</span>
+<span>أزياء وملبوسات</span>
+</button>
+<button class="filter-chip flex items-center gap-1.5 px-4 py-2 rounded-xl bg-surface-container-low/70 hover:bg-surface-container text-on-surface-variant font-label-md text-label-md shrink-0 transition-all" type="button">
+<span class="material-symbols-outlined text-base text-primary">coffee</span>
+<span>مشروبات ومأكولات</span>
+</button>
+</div>
+</div>
+<!-- Products Grid -->
+<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-3 gap-space-sm" id="pos-product-grid">
+<!-- Product Card 1 -->
+<div class="group relative flex flex-col justify-between p-space-sm rounded-2xl bg-surface-container-lowest/85 backdrop-blur-xl shadow-sm hover:shadow-md hover:-translate-y-1 transition-all cursor-pointer overflow-hidden" onclick="addPosItem('سماعات أبل اللاسلكية برو 2', 4850, 'https://images.unsplash.com/photo-1572536147248-ac59a8abfa4b?auto=format&amp;fit=crop&amp;w=400&amp;q=80', 'PRD-1029')">
+<div class="relative w-full aspect-square rounded-xl overflow-hidden bg-surface-container-low mb-space-sm">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="High-end white wireless earbuds in an open charging case displayed against a minimalist warm beige reflective aesthetic pedestal with soft studio light." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDzdCm7ghZKJd1BUvAf0YlGsT80eGa6hlwwSxsRNOFESE-WRvuPcqfv-SApFD0PUEHTIkMPEler0IkUeVGCa4RbUVRbFHXaSMKyAVOjF7gLNFeSB0f3sOK92YSyvxYgEIObH5Z2ZuA1-Y_us-9kZbase9WOAl3J0YN7sKfr2MV4Ekj8N_1EyLYSVp9TZHxDXPSjtP-lIDDg5-kwSH3FaCzMKDFBx22Y83UxB_BmQXI"/>
+<span class="absolute top-2 right-2 px-2 py-0.5 rounded-md bg-surface-container-lowest/90 backdrop-blur-md text-emerald-700 font-label-sm text-label-sm shadow-xs flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+              14 متوفر
+            </span>
+<span class="absolute bottom-2 left-2 w-7 h-7 rounded-lg bg-primary-container text-on-primary flex items-center justify-center shadow-sm opacity-90 group-hover:opacity-100 group-hover:scale-110 transition-all">
+<span class="material-symbols-outlined text-lg">add</span>
+</span>
+</div>
+<div class="flex flex-col gap-0.5">
+<span class="font-label-sm text-label-sm text-outline">إلكترونيات • PRD-1029</span>
+<h2 class="font-label-lg text-label-lg text-on-surface line-clamp-1 group-hover:text-primary transition-colors">سماعات أبل اللاسلكية برو 2</h2>
+<div class="flex items-baseline justify-between mt-1">
+<span class="font-headline-sm text-headline-sm text-primary">4,850 <span class="font-label-sm text-label-sm text-outline">ج.م</span></span>
+<span class="font-label-sm text-label-sm text-outline line-through">5,200</span>
+</div>
+</div>
+</div>
+<!-- Product Card 2 -->
+<div class="group relative flex flex-col justify-between p-space-sm rounded-2xl bg-surface-container-lowest/85 backdrop-blur-xl shadow-sm hover:shadow-md hover:-translate-y-1 transition-all cursor-pointer overflow-hidden" onclick="addPosItem('ساعة يد كلاسيك فاخرة - جلد جملي', 2450, 'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&amp;fit=crop&amp;w=400&amp;q=80', 'PRD-8821')">
+<div class="relative w-full aspect-square rounded-xl overflow-hidden bg-surface-container-low mb-space-sm">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Classic luxury mechanical wrist watch with brown camel genuine leather strap resting on warm terracotta stone surface with warm ambient reflections." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAkodRq0B59KNYPz2Hbbr7lZIhZ45R9XnI4HQOnRZTTjtzXs-oqVQTfidFIM9LJBKmfivombQh5H7XzFC-h1fvk9iFvaKg__O3orknX2JLKDf5zYsd2_x4FOCYumgGBeL6AGMFDiSGcH4ORXFxRKPu_6d3TOjTClgIw8WhsPCMaEeL4Cy0CfOW19bFJYqXYTSzRAdO4N4RF53Yx_5I7mkwooyezT3dZZ2y1-UNkLbw"/>
+<span class="absolute top-2 right-2 px-2 py-0.5 rounded-md bg-surface-container-lowest/90 backdrop-blur-md text-emerald-700 font-label-sm text-label-sm shadow-xs flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+              8 متوفر
+            </span>
+<span class="absolute bottom-2 left-2 w-7 h-7 rounded-lg bg-primary-container text-on-primary flex items-center justify-center shadow-sm opacity-90 group-hover:opacity-100 group-hover:scale-110 transition-all">
+<span class="material-symbols-outlined text-lg">add</span>
+</span>
+</div>
+<div class="flex flex-col gap-0.5">
+<span class="font-label-sm text-label-sm text-outline">إكسسوارات • PRD-8821</span>
+<h2 class="font-label-lg text-label-lg text-on-surface line-clamp-1 group-hover:text-primary transition-colors">ساعة يد كلاسيك فاخرة - جلد جملي</h2>
+<div class="flex items-baseline justify-between mt-1">
+<span class="font-headline-sm text-headline-sm text-primary">2,450 <span class="font-label-sm text-label-sm text-outline">ج.م</span></span>
+<span class="font-label-sm text-label-sm text-emerald-600 bg-emerald-500/10 px-1.5 rounded">خصم 15%</span>
+</div>
+</div>
+</div>
+<!-- Product Card 3 -->
+<div class="group relative flex flex-col justify-between p-space-sm rounded-2xl bg-surface-container-lowest/85 backdrop-blur-xl shadow-sm hover:shadow-md hover:-translate-y-1 transition-all cursor-pointer overflow-hidden" onclick="addPosItem('عطر العود الملكي المعتّق 100 مل', 1350, 'https://images.unsplash.com/photo-1592945403244-b3fbafd7f539?auto=format&amp;fit=crop&amp;w=400&amp;q=80', 'PRD-4402')">
+<div class="relative w-full aspect-square rounded-xl overflow-hidden bg-surface-container-low mb-space-sm">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Sophisticated amber glass perfume bottle with golden details standing gracefully against warm frosted glass background with subtle coral lighting." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDWh9jHy0kieRylbS9AOQJf-Oe3NBHXboFUq6h8_qGjrC6EvzLsAaVtyFHBeco-5xBRH4Ux83hJCJUIskjRknEiQz3UBG7GZXXkRv2dwkh-GYrsrcpgdgGh0IMqzYH_pd3nptB0Cuu1emnAs8CHAtdwJ2DDoCgQrD_1qH_OXHSoHf8-SslyF5FmrgcODcu-JYZRsmUl6Zfuf6RB7UvEzaypCLps-VLTb2AAEumEZRU"/>
+<span class="absolute top-2 right-2 px-2 py-0.5 rounded-md bg-surface-container-lowest/90 backdrop-blur-md text-amber-700 font-label-sm text-label-sm shadow-xs flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+              3 فقط بالمخزن
+            </span>
+<span class="absolute bottom-2 left-2 w-7 h-7 rounded-lg bg-primary-container text-on-primary flex items-center justify-center shadow-sm opacity-90 group-hover:opacity-100 group-hover:scale-110 transition-all">
+<span class="material-symbols-outlined text-lg">add</span>
+</span>
+</div>
+<div class="flex flex-col gap-0.5">
+<span class="font-label-sm text-label-sm text-outline">عطور • PRD-4402</span>
+<h2 class="font-label-lg text-label-lg text-on-surface line-clamp-1 group-hover:text-primary transition-colors">عطر العود الملكي المعتّق 100 مل</h2>
+<div class="flex items-baseline justify-between mt-1">
+<span class="font-headline-sm text-headline-sm text-primary">1,350 <span class="font-label-sm text-label-sm text-outline">ج.م</span></span>
+<span class="font-label-sm text-label-sm text-outline">أكثر مبيعاً</span>
+</div>
+</div>
+</div>
+<!-- Product Card 4 -->
+<div class="group relative flex flex-col justify-between p-space-sm rounded-2xl bg-surface-container-lowest/85 backdrop-blur-xl shadow-sm hover:shadow-md hover:-translate-y-1 transition-all cursor-pointer overflow-hidden" onclick="addPosItem('قميص قطن إيطالي أزرق سماوي', 890, 'https://images.unsplash.com/photo-1596755094514-f87e34085b2c?auto=format&amp;fit=crop&amp;w=400&amp;q=80', 'PRD-9912')">
+<div class="relative w-full aspect-square rounded-xl overflow-hidden bg-surface-container-low mb-space-sm">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Neatly folded sky blue Italian cotton dress shirt on warm wooden countertop with elegant warm sunlight casting soft reflections." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCFJPHZ8i5f_VWshCwyKu3hQ9-pluuhXHtU5QLB2_BVST2TgR8d06onJC5mHtzM5SFckXYkJbI4nnW0ep0ttiE9hCM7cfbNa2gjJ71J5z51fn4De6wBEVHOaLwsTC2f8GGnjhud1ajxk19HsTTEhe-qTccR2Et16-U4oq9UJZfsmH9BTGGW0j1uuRKby82VwDnXtPoGkOOehEjkoXpapmnm_MJmX4mgEDvndzz2xh8"/>
+<span class="absolute top-2 right-2 px-2 py-0.5 rounded-md bg-surface-container-lowest/90 backdrop-blur-md text-emerald-700 font-label-sm text-label-sm shadow-xs flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+              22 متوفر
+            </span>
+<span class="absolute bottom-2 left-2 w-7 h-7 rounded-lg bg-primary-container text-on-primary flex items-center justify-center shadow-sm opacity-90 group-hover:opacity-100 group-hover:scale-110 transition-all">
+<span class="material-symbols-outlined text-lg">add</span>
+</span>
+</div>
+<div class="flex flex-col gap-0.5">
+<span class="font-label-sm text-label-sm text-outline">ملابس • PRD-9912</span>
+<h2 class="font-label-lg text-label-lg text-on-surface line-clamp-1 group-hover:text-primary transition-colors">قميص قطن إيطالي أزرق سماوي</h2>
+<div class="flex items-baseline justify-between mt-1">
+<span class="font-headline-sm text-headline-sm text-primary">890 <span class="font-label-sm text-label-sm text-outline">ج.م</span></span>
+<span class="font-label-sm text-label-sm text-outline">مقاس M, L, XL</span>
+</div>
+</div>
+</div>
+<!-- Product Card 5 -->
+<div class="group relative flex flex-col justify-between p-space-sm rounded-2xl bg-surface-container-lowest/85 backdrop-blur-xl shadow-sm hover:shadow-md hover:-translate-y-1 transition-all cursor-pointer overflow-hidden" onclick="addPosItem('كوب حراري ذكي بحساس درجة حرارة', 420, 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&amp;fit=crop&amp;w=400&amp;q=80', 'PRD-3180')">
+<div class="relative w-full aspect-square rounded-xl overflow-hidden bg-surface-container-low mb-space-sm">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Modern matte black smart insulated thermos tumbler showing LED temperature digital display on cap standing on desk." src="https://lh3.googleusercontent.com/aida-public/AB6AXuA1Rm6Rz1kUbHJmJJSR5PAFOJSQH-OJDdtwGFRtvvqmqU1xGbVd_K_ve2_NDUbDVy4GOv_Fw6fr3o-kIkS1gJ2Aud6Mt0XJMUJXgpxPeE1sm5eOo560_UbfzmVzpf5yk04qiaIpa7Q4E2S84oGsoJVcoW_d5k4e1LyEEzVS5vUVCF1Nx-ENYQ4eWvyaOSIA6d6S1KitlVW2hLxgEZ6gAzdaNR7vKvOgJxCbM38BQ5k"/>
+<span class="absolute top-2 right-2 px-2 py-0.5 rounded-md bg-surface-container-lowest/90 backdrop-blur-md text-emerald-700 font-label-sm text-label-sm shadow-xs flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+              31 متوفر
+            </span>
+<span class="absolute bottom-2 left-2 w-7 h-7 rounded-lg bg-primary-container text-on-primary flex items-center justify-center shadow-sm opacity-90 group-hover:opacity-100 group-hover:scale-110 transition-all">
+<span class="material-symbols-outlined text-lg">add</span>
+</span>
+</div>
+<div class="flex flex-col gap-0.5">
+<span class="font-label-sm text-label-sm text-outline">مستلزمات • PRD-3180</span>
+<h2 class="font-label-lg text-label-lg text-on-surface line-clamp-1 group-hover:text-primary transition-colors">كوب حراري ذكي بحساس حرارة</h2>
+<div class="flex items-baseline justify-between mt-1">
+<span class="font-headline-sm text-headline-sm text-primary">420 <span class="font-label-sm text-label-sm text-outline">ج.م</span></span>
+<span class="font-label-sm text-label-sm text-outline">500 مل</span>
+</div>
+</div>
+</div>
+<!-- Product Card 6 -->
+<div class="group relative flex flex-col justify-between p-space-sm rounded-2xl bg-surface-container-lowest/85 backdrop-blur-xl shadow-sm hover:shadow-md hover:-translate-y-1 transition-all cursor-pointer overflow-hidden" onclick="addPosItem('شاحن فائق السرعة جان GaN 65W', 690, 'https://images.unsplash.com/photo-1583863788434-e58a36330cf0?auto=format&amp;fit=crop&amp;w=400&amp;q=80', 'PRD-5211')">
+<div class="relative w-full aspect-square rounded-xl overflow-hidden bg-surface-container-low mb-space-sm">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Compact white high power GaN wall charger plug with dual USB-C ports on clean illuminated modern surface." src="https://lh3.googleusercontent.com/aida-public/AB6AXuD7gS8hjXy2kXobQRx3DQfxNDZrJWWlJbyL0Ik2wMfELbV-LGwyoVkY2Ha-B_olgGIrQeKjqzan1IkBt9RCqS7PS7MLOL4zfmeW7GUAPk6AFB3sNPI2zSkR7nx7JVxkIK0AmWcRcgnJQ-mmBNW_iqz2oVPawAk6UlIq61yHVNJBUuNI2aF6QeydUhXS3K_wJqLTJXFChDXvbtiJcwSS3Qqr9SO3C2031jkhuei9n_Y"/>
+<span class="absolute top-2 right-2 px-2 py-0.5 rounded-md bg-surface-container-lowest/90 backdrop-blur-md text-emerald-700 font-label-sm text-label-sm shadow-xs flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+              19 متوفر
+            </span>
+<span class="absolute bottom-2 left-2 w-7 h-7 rounded-lg bg-primary-container text-on-primary flex items-center justify-center shadow-sm opacity-90 group-hover:opacity-100 group-hover:scale-110 transition-all">
+<span class="material-symbols-outlined text-lg">add</span>
+</span>
+</div>
+<div class="flex flex-col gap-0.5">
+<span class="font-label-sm text-label-sm text-outline">إلكترونيات • PRD-5211</span>
+<h2 class="font-label-lg text-label-lg text-on-surface line-clamp-1 group-hover:text-primary transition-colors">شاحن فائق السرعة GaN 65W</h2>
+<div class="flex items-baseline justify-between mt-1">
+<span class="font-headline-sm text-headline-sm text-primary">690 <span class="font-label-sm text-label-sm text-outline">ج.م</span></span>
+<span class="font-label-sm text-label-sm text-outline">منفذين تايب C</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Quick Action Dial Bar for POS Operators -->
+<div class="flex items-center justify-between p-space-md rounded-2xl bg-surface-container-lowest/80 backdrop-blur-xl shadow-sm">
+<div class="flex items-center gap-space-sm">
+<button class="px-3 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface font-label-md text-label-md transition-colors flex items-center gap-1" type="button">
+<span class="material-symbols-outlined text-base">receipt</span>
+<span>استرجاع فاتورة سابقة</span>
+</button>
+<button class="px-3 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface font-label-md text-label-md transition-colors flex items-center gap-1" type="button">
+<span class="material-symbols-outlined text-base">price_change</span>
+<span>فتح الدرج اليدوي (Ctrl+D)</span>
+</button>
+</div>
+<div class="text-left font-body-sm text-body-sm text-outline">
+          إجمالي الأصناف المعروضة: <span class="text-on-surface font-bold">48 صنف</span>
+</div>
+</div>
+</div>
+<!-- LEFT COLUMN: Live Basket & Super Cashier Checkout Panel (5 Cols on Desktop) -->
+<div class="xl:col-span-5 flex flex-col gap-space-md order-1 xl:order-2 sticky top-20">
+<!-- Cart Card Wrapper with Warm Frosted Glassmorphism -->
+<div class="rounded-3xl bg-surface-container-lowest/90 backdrop-blur-2xl shadow-xl p-space-md sm:p-space-lg flex flex-col gap-space-md">
+<!-- Cart Header: Customer Selection -->
+<div class="flex flex-col gap-space-xs pb-space-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary text-xl">shopping_cart</span>
+<span class="font-headline-sm text-headline-sm text-on-surface">سلة المبيعات الحالية</span>
+</div>
+<span class="px-2.5 py-0.5 rounded-full bg-primary-container/20 text-primary font-label-md text-label-md font-bold" id="items-count-badge">
+              3 أصناف
+            </span>
+</div>
+<!-- Customer selector drop/input -->
+<div class="mt-1 flex items-center gap-2 p-1.5 rounded-xl bg-surface-container-low">
+<span class="material-symbols-outlined text-outline text-lg pr-2">person</span>
+<select class="bg-transparent flex-1 text-on-surface font-label-md text-label-md focus:outline-none cursor-pointer">
+<option selected="" value="walkin">عميل نقدي عام (Cash Walk-in)</option>
+<option value="cust-1">د. كريم محمود (عميل مميز - VIP 5%)</option>
+<option value="cust-2">مؤسسة الأفق للتجارة (آجل)</option>
+<option value="cust-3">سارة عبد العزيز (0102938475)</option>
+</select>
+<button class="w-8 h-8 rounded-lg bg-surface-container-lowest flex items-center justify-center text-primary shadow-xs hover:bg-primary-container hover:text-on-primary transition-all" title="إضافة عميل جديد" type="button">
+<span class="material-symbols-outlined text-base">person_add</span>
+</button>
+</div>
+</div>
+<!-- Cart Items List (Scrollable Area) -->
+<div class="flex flex-col gap-space-sm max-h-[310px] overflow-y-auto pr-1" id="cart-items-container">
+<!-- Item 1 -->
+<div class="cart-row flex items-center justify-between p-2.5 rounded-2xl bg-surface-container-low/60 hover:bg-surface-container-low transition-all">
+<div class="flex items-center gap-3 min-w-0 flex-1">
+<img class="w-12 h-12 rounded-xl object-cover shrink-0" data-alt="White modern wireless earbuds case clean macro view." src="https://lh3.googleusercontent.com/aida-public/AB6AXuB5tUioKEwBko0793eM5i8djP6POZvfYpc4_hzx0I85GoURPr9kPuuXJPFmSKSmFgaszRynFZmlq43-EfxUnXlrthH2t4ymfHWtVdU4huhbbtoyIzd6GXAutsfZFWgoO_RepK58h7t7tV0fh3p31HfyNEImLW3ChYzJnagsnnLSF6MXW3KoEWS20JtVBBQylynK5D6Q2wDc69VdjmidqI9C4eqDfFsGBx1xmJNInaE"/>
+<div class="flex flex-col min-w-0">
+<span class="font-label-md text-label-md text-on-surface truncate">سماعات أبل اللاسلكية برو 2</span>
+<span class="font-body-sm text-body-sm text-primary font-bold">4,850 ج.م</span>
+</div>
+</div>
+<div class="flex items-center gap-2 shrink-0">
+<div class="flex items-center bg-surface-container-lowest rounded-xl p-0.5 shadow-xs">
+<button class="w-7 h-7 rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container transition-colors" onclick="updateQty(this, -1)" type="button">
+<span class="material-symbols-outlined text-sm">remove</span>
+</button>
+<span class="item-qty w-7 text-center font-label-md text-label-md font-bold text-on-surface">1</span>
+<button class="w-7 h-7 rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container transition-colors" onclick="updateQty(this, 1)" type="button">
+<span class="material-symbols-outlined text-sm">add</span>
+</button>
+</div>
+<button class="w-8 h-8 rounded-xl flex items-center justify-center text-outline hover:text-error hover:bg-error-container/20 transition-all" onclick="removeItem(this)" type="button">
+<span class="material-symbols-outlined text-base">delete</span>
+</button>
+</div>
+</div>
+<!-- Item 2 -->
+<div class="cart-row flex items-center justify-between p-2.5 rounded-2xl bg-surface-container-low/60 hover:bg-surface-container-low transition-all">
+<div class="flex items-center gap-3 min-w-0 flex-1">
+<img class="w-12 h-12 rounded-xl object-cover shrink-0" data-alt="Classic luxury leather watch macro product view." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAajeOAjtvFWp0hfRrS-tCfLl7rAnjV0u0GuZN0_Kn2x8enpSlVXvQMLukZ5o5_2eLmk3p_R2BbyBdyn3rdwkyQg7667XlfCKxJxLF5uDkQwr_OPlnCuVpLD4f3P48FdqVsyUwNc84MfEhtUl36kseQy5r_W2hypi08vm7F-IJ_5lUROhd80dYSrZE3nRbkA4BXxRAT7sVtHUYhZY6kfvP0k6b-5FMdjzdsrXZdZ_c"/>
+<div class="flex flex-col min-w-0">
+<span class="font-label-md text-label-md text-on-surface truncate">ساعة يد كلاسيك فاخرة</span>
+<span class="font-body-sm text-body-sm text-primary font-bold">2,450 ج.م</span>
+</div>
+</div>
+<div class="flex items-center gap-2 shrink-0">
+<div class="flex items-center bg-surface-container-lowest rounded-xl p-0.5 shadow-xs">
+<button class="w-7 h-7 rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container transition-colors" onclick="updateQty(this, -1)" type="button">
+<span class="material-symbols-outlined text-sm">remove</span>
+</button>
+<span class="item-qty w-7 text-center font-label-md text-label-md font-bold text-on-surface">1</span>
+<button class="w-7 h-7 rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container transition-colors" onclick="updateQty(this, 1)" type="button">
+<span class="material-symbols-outlined text-sm">add</span>
+</button>
+</div>
+<button class="w-8 h-8 rounded-xl flex items-center justify-center text-outline hover:text-error hover:bg-error-container/20 transition-all" onclick="removeItem(this)" type="button">
+<span class="material-symbols-outlined text-base">delete</span>
+</button>
+</div>
+</div>
+<!-- Item 3 -->
+<div class="cart-row flex items-center justify-between p-2.5 rounded-2xl bg-surface-container-low/60 hover:bg-surface-container-low transition-all">
+<div class="flex items-center gap-3 min-w-0 flex-1">
+<img class="w-12 h-12 rounded-xl object-cover shrink-0" data-alt="Warm perfume glass luxury bottle with gold elements." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBVlx6aYcvfSup2TjVA3GKhuwMveEZwj-Wu6BgUXos3FZa7FgZHbO_4r2eX8CXWNg8V_jwzQ82O_0yx8tueOuwDD-pSfG_vatF0isFVHrf2KyD617pM6zzjMweTJyEfnwI3L1jgoIarFbzMSy4GPWsA0VH_vTo-bu2PI-jxU5dUaK98Ljn6pBwqJNzMSdiF22n_RIfHu6nzBMqVNvPANd-KGBqYjgPrI1NWdtJCnBk"/>
+<div class="flex flex-col min-w-0">
+<span class="font-label-md text-label-md text-on-surface truncate">عطر العود الملكي 100 مل</span>
+<span class="font-body-sm text-body-sm text-primary font-bold">1,350 ج.م</span>
+</div>
+</div>
+<div class="flex items-center gap-2 shrink-0">
+<div class="flex items-center bg-surface-container-lowest rounded-xl p-0.5 shadow-xs">
+<button class="w-7 h-7 rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container transition-colors" onclick="updateQty(this, -1)" type="button">
+<span class="material-symbols-outlined text-sm">remove</span>
+</button>
+<span class="item-qty w-7 text-center font-label-md text-label-md font-bold text-on-surface">2</span>
+<button class="w-7 h-7 rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container transition-colors" onclick="updateQty(this, 1)" type="button">
+<span class="material-symbols-outlined text-sm">add</span>
+</button>
+</div>
+<button class="w-8 h-8 rounded-xl flex items-center justify-center text-outline hover:text-error hover:bg-error-container/20 transition-all" onclick="removeItem(this)" type="button">
+<span class="material-symbols-outlined text-base">delete</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Quick Discount & Coupon Entry -->
+<div class="flex items-center gap-2 p-1.5 rounded-xl bg-surface-container-low">
+<span class="material-symbols-outlined text-outline text-lg pr-2">sell</span>
+<input class="bg-transparent flex-1 text-on-surface font-body-sm text-body-sm focus:outline-none placeholder:text-outline" placeholder="كود الخصم الترويجي أو نسبة (مثال: 10% أو 150)" type="text"/>
+<button class="px-3 py-1 rounded-lg bg-surface-container-highest hover:bg-primary-container hover:text-on-primary text-on-surface font-label-sm text-label-sm transition-all" type="button">
+            تطبيق
+          </button>
+</div>
+<!-- Calculation Matrix Breakdown -->
+<div class="flex flex-col gap-2 p-space-sm rounded-2xl bg-surface-container-low/50">
+<div class="flex items-center justify-between text-on-surface-variant font-body-sm text-body-sm">
+<span>المجموع الفرعي (Subtotal):</span>
+<span class="font-bold text-on-surface" id="subtotal-val">10,000 ج.م</span>
+</div>
+<div class="flex items-center justify-between text-on-surface-variant font-body-sm text-body-sm">
+<span>ضريبة القيمة المضافة (VAT 14%):</span>
+<span class="font-medium text-on-surface" id="tax-val">1,400 ج.م</span>
+</div>
+<div class="flex items-center justify-between text-emerald-700 font-body-sm text-body-sm">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-sm">verified</span>
+              خصم عملاء الكاشير (Special Promo):
+            </span>
+<span class="font-bold" id="discount-val">- 400 ج.م</span>
+</div>
+<div class="h-px bg-outline-variant/30 my-1"></div>
+<div class="flex items-baseline justify-between">
+<div class="flex flex-col">
+<span class="font-headline-sm text-headline-sm text-on-surface font-bold">الإجمالي النهائي المطلوب:</span>
+<span class="font-label-sm text-label-sm text-outline">شامل الضريبة والخصم المطبق</span>
+</div>
+<div class="text-left">
+<span class="font-headline-xl text-headline-xl text-primary font-black leading-none" id="grand-total">11,000</span>
+<span class="font-headline-sm text-headline-sm text-primary mr-1">ج.م</span>
+</div>
+</div>
+</div>
+<!-- Fast Payment Method Selector -->
+<div class="flex flex-col gap-2">
+<span class="font-label-sm text-label-sm text-outline">طريقة الدفع المحددة:</span>
+<div class="grid grid-cols-3 sm:grid-cols-5 gap-1.5" id="payment-methods">
+<button class="pay-btn active flex flex-col items-center justify-center p-2 rounded-xl bg-primary-container text-on-primary font-label-sm text-label-sm shadow-sm transition-all" type="button">
+<span class="material-symbols-outlined text-xl mb-0.5">payments</span>
+<span>كاش نقدي</span>
+</button>
+<button class="pay-btn flex flex-col items-center justify-center p-2 rounded-xl bg-surface-container-low hover:bg-surface-container text-on-surface font-label-sm text-label-sm transition-all" type="button">
+<span class="material-symbols-outlined text-xl mb-0.5 text-error">send_to_mobile</span>
+<span>فودافون كاش</span>
+</button>
+<button class="pay-btn flex flex-col items-center justify-center p-2 rounded-xl bg-surface-container-low hover:bg-surface-container text-on-surface font-label-sm text-label-sm transition-all" type="button">
+<span class="material-symbols-outlined text-xl mb-0.5 text-tertiary">bolt</span>
+<span>إنستاباي Insta</span>
+</button>
+<button class="pay-btn flex flex-col items-center justify-center p-2 rounded-xl bg-surface-container-low hover:bg-surface-container text-on-surface font-label-sm text-label-sm transition-all" type="button">
+<span class="material-symbols-outlined text-xl mb-0.5 text-secondary">credit_card</span>
+<span>فيزا / POS</span>
+</button>
+<button class="pay-btn flex flex-col items-center justify-center p-2 rounded-xl bg-surface-container-low hover:bg-surface-container text-on-surface font-label-sm text-label-sm transition-all" type="button">
+<span class="material-symbols-outlined text-xl mb-0.5 text-outline">account_balance_wallet</span>
+<span>محفظة / آجل</span>
+</button>
+</div>
+</div>
+<!-- Big Checkout Action Button -->
+<button class="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-primary-container via-[#ff7c6b] to-secondary-container text-on-primary shadow-[0_8px_24px_rgba(255,107,87,0.4)] hover:shadow-[0_12px_32px_rgba(255,107,87,0.55)] hover:scale-[1.01] active:scale-[0.99] transition-all flex items-center justify-between" onclick="triggerPosSuccess()" type="button">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-3xl animate-pulse">flash_on</span>
+<div class="text-right">
+<span class="font-headline-sm text-headline-sm font-bold block leading-tight">إتمام الدفع وطباعة الفاتورة</span>
+<span class="font-label-sm text-label-sm opacity-90 block">تحديث المخزون والخزينة فورياً • اختصار F10</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-2xl">arrow_back</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Notification Toast Container for POS Feedback -->
+<div class="fixed bottom-6 right-80 z-50 transform translate-y-24 opacity-0 transition-all duration-300 pointer-events-none" id="pos-toast">
+<div class="flex items-center gap-3 px-5 py-3 rounded-2xl bg-surface-container-lowest text-on-surface shadow-2xl border-2 border-emerald-500/20 backdrop-blur-xl">
+<span class="material-symbols-outlined text-emerald-600 text-2xl">check_circle</span>
+<div>
+<span class="font-label-md text-label-md font-bold block" id="toast-title">تم إضافة الصنف بنجاح</span>
+<span class="font-body-sm text-body-sm text-outline" id="toast-desc">تم تحديث سلة الحسابات التراكمية</span>
+</div>
+</div>
+</div>
+</div>
+<script>
+  // POS Micro-Interactions & Cart Management
+  function showToast(title, desc) {
+    const toast = document.getElementById('pos-toast');
+    const toastTitle = document.getElementById('toast-title');
+    const toastDesc = document.getElementById('toast-desc');
+    if (!toast) return;
+
+    toastTitle.textContent = title;
+    toastDesc.textContent = desc;
+    toast.classList.remove('translate-y-24', 'opacity-0');
+    toast.classList.add('translate-y-0', 'opacity-100');
+
+    setTimeout(() => {
+      toast.classList.add('translate-y-24', 'opacity-0');
+      toast.classList.remove('translate-y-0', 'opacity-100');
+    }, 2400);
+  }
+
+  function addPosItem(name, price, img, sku) {
+    const container = document.getElementById('cart-items-container');
+    if (!container) return;
+
+    const row = document.createElement('div');
+    row.className = 'cart-row flex items-center justify-between p-2.5 rounded-2xl bg-surface-container-low/60 hover:bg-surface-container-low transition-all animate-fadeIn';
+    row.innerHTML = `
+      <div class="flex items-center gap-3 min-w-0 flex-1">
+        <div class="w-12 h-12 rounded-xl bg-surface-container-highest flex items-center justify-center shrink-0 text-primary">
+          <span class="material-symbols-outlined text-xl">shopping_bag</span>
+        </div>
+        <div class="flex flex-col min-w-0">
+          <span class="font-label-md text-label-md text-on-surface truncate">${name}</span>
+          <span class="font-body-sm text-body-sm text-primary font-bold">${price.toLocaleString('ar-EG')} ج.م</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <div class="flex items-center bg-surface-container-lowest rounded-xl p-0.5 shadow-xs">
+          <button type="button" onclick="updateQty(this, -1)" class="w-7 h-7 rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container transition-colors">
+            <span class="material-symbols-outlined text-sm">remove</span>
+          </button>
+          <span class="item-qty w-7 text-center font-label-md text-label-md font-bold text-on-surface">1</span>
+          <button type="button" onclick="updateQty(this, 1)" class="w-7 h-7 rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container transition-colors">
+            <span class="material-symbols-outlined text-sm">add</span>
+          </button>
+        </div>
+        <button type="button" onclick="removeItem(this)" class="w-8 h-8 rounded-xl flex items-center justify-center text-outline hover:text-error hover:bg-error-container/20 transition-all">
+          <span class="material-symbols-outlined text-base">delete</span>
+        </button>
+      </div>
+    `;
+    container.prepend(row);
+    showToast('تمت إضافة الصنف للسلة', name);
+    updateCartTotals();
+  }
+
+  function updateQty(btn, delta) {
+    const qtySpan = btn.parentElement.querySelector('.item-qty');
+    let current = parseInt(qtySpan.textContent) || 1;
+    current += delta;
+    if (current <= 0) {
+      removeItem(btn);
+    } else {
+      qtySpan.textContent = current;
+      updateCartTotals();
+    }
+  }
+
+  function removeItem(btn) {
+    const row = btn.closest('.cart-row');
+    if (row) {
+      row.style.opacity = '0';
+      row.style.transform = 'translateX(20px)';
+      setTimeout(() => {
+        row.remove();
+        updateCartTotals();
+      }, 150);
+    }
+  }
+
+  function updateCartTotals() {
+    const rows = document.querySelectorAll('.cart-row');
+    const badge = document.getElementById('items-count-badge');
+    if (badge) {
+      badge.textContent = `${rows.length} أصناف`;
+    }
+  }
+
+  function triggerPosSuccess() {
+    showToast('⚡ تم تسجيل العملية بنجاح!', 'تم طباعة الإيصال وتغذية الخزينة آلياً');
+  }
+
+  // Payment Method Selection Logic
+  document.querySelectorAll('.pay-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.pay-btn').forEach(b => {
+        b.classList.remove('bg-primary-container', 'text-on-primary', 'shadow-sm', 'active');
+        b.classList.add('bg-surface-container-low', 'text-on-surface');
+      });
+      btn.classList.add('bg-primary-container', 'text-on-primary', 'shadow-sm', 'active');
+      btn.classList.remove('bg-surface-container-low', 'text-on-surface');
+    });
+  });
+
+  // Filter Chips Active Toggle
+  document.querySelectorAll('.filter-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      document.querySelectorAll('.filter-chip').forEach(c => {
+        c.classList.remove('bg-primary-container', 'text-on-primary', 'shadow-sm', 'active');
+        c.classList.add('bg-surface-container-low/70', 'text-on-surface-variant');
+      });
+      chip.classList.add('bg-primary-container', 'text-on-primary', 'shadow-sm', 'active');
+      chip.classList.remove('bg-surface-container-low/70', 'text-on-surface-variant');
+    });
+  });
+
+  // Hotkey F10 Listener
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'F10') {
+      e.preventDefault();
+      triggerPosSuccess();
+    }
+  });
+</script></main></div><div class="fixed bottom-6 left-6 z-50"><button class="group relative flex items-center gap-2 pl-4 pr-3 py-2.5 rounded-full bg-primary-container text-on-primary shadow-[0_8px_20px_rgba(255,107,87,0.4)] hover:shadow-[0_12px_28px_rgba(255,107,87,0.5)] hover:scale-105 transition-all" type="button"><span class="material-symbols-outlined text-2xl animate-bounce">auto_awesome</span><span class="font-label-lg text-label-lg">مساعد علاء الدين الذكي</span></button></div></body></html>

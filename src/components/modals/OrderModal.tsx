@@ -1,0 +1,385 @@
+import React, { useState } from 'react';
+import { useERP } from '../../context/ERPContext';
+import { Order, OrderItem, PaymentMethod } from '../../types/erp';
+import { formatCurrency } from '../../utils/format';
+
+export const OrderModal: React.FC = () => {
+  const { modal, closeModal, customers, products, settings, createOrder } = useERP();
+
+  const [customerId, setCustomerId] = useState<string>(customers[0]?.id ?? 'walkin');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('كاش');
+  const [discount, setDiscount] = useState<number>(0);
+  const [notes, setNotes] = useState<string>('');
+  const [selectedProductId, setSelectedProductId] = useState<string>(products[0]?.id ?? '');
+  const [items, setItems] = useState<OrderItem[]>(() => {
+    const first = products[0];
+    return first
+      ? [{ productId: first.id, sku: first.sku, name: first.name, unitPrice: first.sellPrice, qty: 1 }]
+      : [];
+  });
+
+  if (modal.type !== 'order') return null;
+
+  const subtotal = items.reduce((sum, it) => sum + it.unitPrice * it.qty, 0);
+  const tax = Math.round(subtotal * (settings.vatRate / 100));
+  const total = Math.max(0, subtotal + tax - discount);
+
+  const handleAddItem = () => {
+    const prod = products.find((p) => p.id === selectedProductId);
+    if (!prod) return;
+    setItems((prev) => {
+      const exists = prev.find((i) => i.productId === prod.id);
+      if (exists) {
+        return prev.map((i) => (i.productId === prod.id ? { ...i, qty: i.qty + 1 } : i));
+      }
+      return [
+        ...prev,
+        { productId: prod.id, sku: prod.sku, name: prod.name, unitPrice: prod.sellPrice, qty: 1 },
+      ];
+    });
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (items.length === 0) return;
+    createOrder({
+      customerId,
+      items,
+      discount,
+      paymentMethod,
+      source: 'مبيعات',
+      notes,
+    });
+    closeModal();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-inverse-surface/40 backdrop-blur-xl overflow-y-auto">
+      <div className="fixed inset-0" onClick={closeModal} />
+      <div className="relative w-full max-w-3xl rounded-2xl bg-surface-container-lowest/95 backdrop-blur-2xl shadow-2xl border border-outline-variant/30 overflow-hidden my-auto">
+        <div className="px-6 py-4 bg-surface-container-low/70 border-b border-outline-variant/20 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-primary-container text-on-primary flex items-center justify-center shadow-md">
+              <span className="material-symbols-outlined text-xl">receipt_long</span>
+            </div>
+            <div>
+              <h2 className="font-headline-sm text-on-surface font-bold">إنشاء طلب وفاتورة مبيعات جديدة</h2>
+              <p className="font-body-sm text-outline">يتم خصم الأصناف من المخزون وترحيل الدفعة تلقائياً</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={closeModal}
+            className="w-9 h-9 rounded-full bg-surface-container hover:bg-surface-container-high flex items-center justify-center text-outline hover:text-on-surface"
+          >
+            <span className="material-symbols-outlined text-lg">close</span>
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="flex flex-col gap-1.5">
+              <label className="font-label-md text-on-surface font-semibold">العميل</label>
+              <select
+                value={customerId}
+                onChange={(e) => setCustomerId(e.target.value)}
+                className="h-[42px] px-3 rounded-xl bg-surface-container-low text-on-surface font-body-md focus:outline-none focus:ring-2 focus:ring-primary-container/40"
+              >
+                <option value="walkin">عميل نقدي عام (Walk-in)</option>
+                {customers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.type})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="font-label-md text-on-surface font-semibold">طريقة الدفع</label>
+              <select
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
+                className="h-[42px] px-3 rounded-xl bg-surface-container-low text-on-surface font-body-md focus:outline-none focus:ring-2 focus:ring-primary-container/40"
+              >
+                <option value="كاش">كاش (الخزينة الرئيسية)</option>
+                <option value="إنستاباي">إنستاباي (InstaPay)</option>
+                <option value="فودافون كاش">فودافون كاش</option>
+                <option value="بطاقة بنكية">بطاقة بنكية (CIB)</option>
+                <option value="آجل">مبيعات آجلة (على الحساب)</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Add Product Line */}
+          <div className="p-3.5 rounded-xl bg-surface-container-low/60 space-y-3">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <select
+                value={selectedProductId}
+                onChange={(e) => setSelectedProductId(e.target.value)}
+                className="flex-1 h-[42px] px-3 rounded-xl bg-surface-container-lowest text-on-surface font-body-md focus:outline-none"
+              >
+                {products.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} — {formatCurrency(p.sellPrice)} (متاح: {p.stock})
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={handleAddItem}
+                className="h-[42px] px-4 rounded-xl bg-surface-container-high hover:bg-primary-container hover:text-on-primary text-on-surface font-label-md flex items-center justify-center gap-1.5 transition-all shrink-0"
+              >
+                <span className="material-symbols-outlined text-lg">add</span>
+                <span>إضافة صنف</span>
+              </button>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-right">
+                <thead>
+                  <tr className="text-outline font-label-sm border-b border-outline-variant/20">
+                    <th className="py-2">الصنف</th>
+                    <th className="py-2 w-24">الكمية</th>
+                    <th className="py-2 w-28">سعر الوحدة</th>
+                    <th className="py-2 w-28">الإجمالي</th>
+                    <th className="py-2 w-10" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-outline-variant/15">
+                  {items.map((it) => (
+                    <tr key={it.productId} className="font-body-md">
+                      <td className="py-2.5 font-semibold text-on-surface">{it.name}</td>
+                      <td className="py-2.5">
+                        <input
+                          type="number"
+                          min={1}
+                          value={it.qty}
+                          onChange={(e) => {
+                            const val = Math.max(1, Number(e.target.value) || 1);
+                            setItems((prev) =>
+                              prev.map((row) => (row.productId === it.productId ? { ...row, qty: val } : row))
+                            );
+                          }}
+                          className="w-16 h-8 px-2 rounded-lg bg-surface-container-lowest text-center font-mono font-bold tabular-nums"
+                        />
+                      </td>
+                      <td className="py-2.5 tabular-nums">{formatCurrency(it.unitPrice)}</td>
+                      <td className="py-2.5 font-bold text-primary tabular-nums">
+                        {formatCurrency(it.unitPrice * it.qty)}
+                      </td>
+                      <td className="py-2.5">
+                        <button
+                          type="button"
+                          onClick={() => setItems((prev) => prev.filter((row) => row.productId !== it.productId))}
+                          className="text-outline hover:text-error"
+                        >
+                          <span className="material-symbols-outlined text-lg">delete</span>
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  {items.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="py-4 text-center text-outline">
+                        أضف صنفاً واحداً على الأقل لإصدار الفاتورة
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+            <div className="flex flex-col gap-1.5">
+              <label className="font-label-md text-on-surface font-semibold">ملاحظات الطلب</label>
+              <input
+                type="text"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="ملاحظات التوصيل أو السداد..."
+                className="h-[42px] px-3.5 rounded-xl bg-surface-container-low text-on-surface font-body-md focus:outline-none"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="font-label-md text-on-surface font-semibold">خصم إضافي (ج.م)</label>
+              <input
+                type="number"
+                min={0}
+                value={discount}
+                onChange={(e) => setDiscount(Math.max(0, Number(e.target.value) || 0))}
+                className="h-[42px] px-3.5 rounded-xl bg-surface-container-low text-on-surface font-mono font-bold tabular-nums focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="p-4 rounded-xl bg-surface-container flex flex-wrap items-center justify-between gap-4">
+            <div className="flex gap-6 text-sm tabular-nums">
+              <div>
+                <span className="text-outline block">المجموع الفرعي</span>
+                <span className="font-bold text-on-surface">{formatCurrency(subtotal)}</span>
+              </div>
+              <div>
+                <span className="text-outline block">الضريبة ({settings.vatRate}%)</span>
+                <span className="font-bold text-on-surface">{formatCurrency(tax)}</span>
+              </div>
+              <div>
+                <span className="text-outline block">الخصم</span>
+                <span className="font-bold text-emerald-600">-{formatCurrency(discount)}</span>
+              </div>
+            </div>
+            <div className="text-left">
+              <span className="font-label-sm text-outline block">الصافي المستحق</span>
+              <span className="font-headline-md text-primary font-extrabold tabular-nums">
+                {formatCurrency(total)}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-3 pt-2">
+            <button
+              type="button"
+              onClick={closeModal}
+              className="h-[42px] px-5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface font-label-md"
+            >
+              إلغاء
+            </button>
+            <button
+              type="submit"
+              disabled={items.length === 0}
+              className="h-[42px] px-6 rounded-xl bg-gradient-to-l from-primary-container to-secondary-container text-on-primary font-label-lg font-bold shadow-lg hover:brightness-105 disabled:opacity-50"
+            >
+              تأكيد وإصدار الفاتورة
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+export const OrderDetailModal: React.FC = () => {
+  const { modal, closeModal, settings, updateOrderStatus } = useERP();
+  if (modal.type !== 'order-detail') return null;
+
+  const order: Order = modal.order;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-inverse-surface/45 backdrop-blur-xl overflow-y-auto">
+      <div className="fixed inset-0" onClick={closeModal} />
+      <div className="relative w-full max-w-2xl rounded-2xl bg-surface-container-lowest/95 backdrop-blur-2xl shadow-2xl border border-outline-variant/30 overflow-hidden my-auto">
+        <div className="px-6 py-4 bg-surface-container-low/80 border-b border-outline-variant/20 flex items-center justify-between">
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="font-headline-md text-on-surface font-bold">تفاصيل الفاتورة {order.orderNumber}</h2>
+              <span className="px-2.5 py-0.5 rounded-full bg-primary-container/15 text-primary font-label-sm font-bold">
+                {order.status}
+              </span>
+            </div>
+            <p className="font-body-sm text-outline mt-0.5">
+              {order.date} • {order.time} • {order.source}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={closeModal}
+            className="w-9 h-9 rounded-full bg-surface-container hover:bg-surface-container-high flex items-center justify-center text-outline"
+          >
+            <span className="material-symbols-outlined">close</span>
+          </button>
+        </div>
+
+        <div className="p-6 space-y-5">
+          <div className="p-4 rounded-xl bg-surface-container-low/70 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <span className="font-label-sm text-outline block">العميل</span>
+              <span className="font-label-lg text-on-surface font-bold">{order.customerName}</span>
+              <span className="font-mono text-xs text-outline block mt-0.5">{order.customerPhone}</span>
+            </div>
+            <div>
+              <span className="font-label-sm text-outline block">طريقة الدفع</span>
+              <span className="font-label-md text-on-surface font-bold">{order.paymentMethod}</span>
+            </div>
+            <div>
+              <span className="font-label-sm text-outline block">تغيير الحالة</span>
+              <select
+                value={order.status}
+                onChange={(e) => updateOrderStatus(order.id, e.target.value as Order['status'])}
+                className="mt-1 h-8 px-2.5 rounded-lg bg-surface-container-lowest text-on-surface font-label-sm border border-outline-variant/30"
+              >
+                <option value="مكتمل">مكتمل</option>
+                <option value="قيد التجهيز">قيد التجهيز</option>
+                <option value="آجل">آجل</option>
+                <option value="ملغي">ملغي</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto rounded-xl border border-outline-variant/20">
+            <table className="w-full text-right">
+              <thead className="bg-surface-container-low text-outline font-label-sm">
+                <tr>
+                  <th className="p-3">الصنف</th>
+                  <th className="p-3">الكود</th>
+                  <th className="p-3">الكمية</th>
+                  <th className="p-3">السعر</th>
+                  <th className="p-3">الإجمالي</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-outline-variant/15">
+                {order.items.map((it) => (
+                  <tr key={it.productId} className="font-body-md">
+                    <td className="p-3 font-semibold text-on-surface">{it.name}</td>
+                    <td className="p-3 font-mono text-xs text-outline">{it.sku}</td>
+                    <td className="p-3 tabular-nums">{it.qty}</td>
+                    <td className="p-3 tabular-nums">{formatCurrency(it.unitPrice)}</td>
+                    <td className="p-3 font-bold tabular-nums">{formatCurrency(it.unitPrice * it.qty)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="p-4 rounded-xl bg-surface-container space-y-1.5 text-sm tabular-nums">
+            <div className="flex justify-between">
+              <span className="text-outline">المجموع الفرعي:</span>
+              <span className="font-semibold">{formatCurrency(order.subtotal)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-outline">ضريبة القيمة المضافة ({settings.vatRate}%):</span>
+              <span className="font-semibold">{formatCurrency(order.tax)}</span>
+            </div>
+            {order.discount > 0 && (
+              <div className="flex justify-between text-emerald-600">
+                <span>الخصم المطبق:</span>
+                <span className="font-semibold">-{formatCurrency(order.discount)}</span>
+              </div>
+            )}
+            <div className="flex justify-between pt-2 border-t border-outline-variant/30 text-base font-extrabold text-primary">
+              <span>الصافي النهائي للفاتورة:</span>
+              <span>{formatCurrency(order.total)}</span>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between pt-2 no-print">
+            <button
+              type="button"
+              onClick={closeModal}
+              className="h-[42px] px-5 rounded-xl bg-surface-container text-on-surface font-label-md"
+            >
+              إغلاق
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="h-[42px] px-5 rounded-xl bg-primary-container text-on-primary font-label-md font-bold flex items-center gap-2 shadow-md"
+            >
+              <span className="material-symbols-outlined text-lg">print</span>
+              <span>طباعة الفاتورة</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

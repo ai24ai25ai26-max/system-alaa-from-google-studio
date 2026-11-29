@@ -1,0 +1,283 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --color-background: #faf8ff;
+  --color-surface: #faf8ff;
+  --color-surface-bright: #faf8ff;
+  --color-surface-dim: #d2d9f4;
+  --color-surface-variant: #dae2fd;
+  --color-surface-container-lowest: #ffffff;
+  --color-surface-container-low: #f2f3ff;
+  --color-surface-container: #eaedff;
+  --color-surface-container-high: #e2e7ff;
+  --color-surface-container-highest: #dae2fd;
+  --color-on-surface: #131b2e;
+  --color-on-background: #131b2e;
+  --color-on-surface-variant: #59413d;
+  --color-outline: #8d716c;
+  --color-outline-variant: #e1bfba;
+  --color-inverse-surface: #283044;
+  --color-inverse-on-surface: #eef0ff;
+
+  --color-primary: #ae3123;
+  --color-primary-container: #ff6b57;
+  --color-primary-fixed: #ffdad4;
+  --color-primary-fixed-dim: #ffb4a8;
+  --color-on-primary: #ffffff;
+  --color-on-primary-container: #6c0000;
+  --color-on-primary-fixed: #410000;
+  --color-on-primary-fixed-variant: #8c170e;
+
+  --color-secondary: #9f4122;
+  --color-secondary-container: #fd8863;
+  --color-secondary-fixed: #ffdbd0;
+  --color-secondary-fixed-dim: #ffb59e;
+  --color-on-secondary: #ffffff;
+  --color-on-secondary-container: #722104;
+  --color-on-secondary-fixed: #3a0b00;
+  --color-on-secondary-fixed-variant: #7f2a0d;
+
+  --color-tertiary: #006398;
+  --color-tertiary-container: #40a2e7;
+  --color-tertiary-fixed: #cce5ff;
+  --color-tertiary-fixed-dim: #93ccff;
+  --color-on-tertiary: #ffffff;
+  --color-on-tertiary-container: #003655;
+  --color-on-tertiary-fixed: #001d31;
+  --color-on-tertiary-fixed-variant: #004b73;
+
+  --color-error: #ba1a1a;
+  --color-error-container: #ffdad6;
+  --color-on-error: #ffffff;
+  --color-on-error-container: #93000a;
+}
+
+.dark {
+  --color-background: #0d1322;
+  --color-surface: #0d1322;
+  --color-surface-bright: #182238;
+  --color-surface-dim: #080d18;
+  --color-surface-variant: #1c2740;
+  --color-surface-container-lowest: #141c2f;
+  --color-surface-container-low: #192238;
+  --color-surface-container: #1f2a44;
+  --color-surface-container-high: #263352;
+  --color-surface-container-highest: #2e3d61;
+  --color-on-surface: #eef2ff;
+  --color-on-background: #eef2ff;
+  --color-on-surface-variant: #cbd5e1;
+  --color-outline: #94a3b8;
+  --color-outline-variant: #334155;
+  --color-inverse-surface: #eef0ff;
+  --color-inverse-on-surface: #131b2e;
+
+  --color-primary: #ff8a7a;
+  --color-primary-container: #ff6b57;
+  --color-primary-fixed: #5c1811;
+  --color-primary-fixed-dim: #8c170e;
+  --color-on-primary: #ffffff;
+  --color-on-primary-container: #ffffff;
+  --color-on-primary-fixed: #ffdad4;
+  --color-on-primary-fixed-variant: #ffb4a8;
+
+  --color-secondary: #ff9c7d;
+  --color-secondary-container: #fd8863;
+  --color-secondary-fixed: #4d1b0b;
+  --color-on-secondary: #ffffff;
+  --color-on-secondary-container: #ffffff;
+
+  --color-tertiary: #60b8f7;
+  --color-tertiary-container: #1f74b3;
+  --color-tertiary-fixed: #0c3554;
+  --color-on-tertiary: #ffffff;
+  --color-on-tertiary-container: #cce5ff;
+  --color-on-tertiary-fixed: #cce5ff;
+
+  --color-error: #fca5a5;
+  --color-error-container: #7f1d1d;
+  --color-on-error: #ffffff;
+  --color-on-error-container: #fecaca;
+}
+
+@theme {
+  --color-background: var(--color-background);
+  --color-surface: var(--color-surface);
+  --color-surface-bright: var(--color-surface-bright);
+  --color-surface-dim: var(--color-surface-dim);
+  --color-surface-variant: var(--color-surface-variant);
+  --color-surface-container-lowest: var(--color-surface-container-lowest);
+  --color-surface-container-low: var(--color-surface-container-low);
+  --color-surface-container: var(--color-surface-container);
+  --color-surface-container-high: var(--color-surface-container-high);
+  --color-surface-container-highest: var(--color-surface-container-highest);
+  --color-on-surface: var(--color-on-surface);
+  --color-on-background: var(--color-on-background);
+  --color-on-surface-variant: var(--color-on-surface-variant);
+  --color-outline: var(--color-outline);
+  --color-outline-variant: var(--color-outline-variant);
+  --color-inverse-surface: var(--color-inverse-surface);
+  --color-inverse-on-surface: var(--color-inverse-on-surface);
+
+  --color-primary: var(--color-primary);
+  --color-primary-container: var(--color-primary-container);
+  --color-primary-fixed: var(--color-primary-fixed);
+  --color-primary-fixed-dim: var(--color-primary-fixed-dim);
+  --color-on-primary: var(--color-on-primary);
+  --color-on-primary-container: var(--color-on-primary-container);
+  --color-on-primary-fixed: var(--color-on-primary-fixed);
+  --color-on-primary-fixed-variant: var(--color-on-primary-fixed-variant);
+
+  --color-secondary: var(--color-secondary);
+  --color-secondary-container: var(--color-secondary-container);
+  --color-secondary-fixed: var(--color-secondary-fixed);
+  --color-secondary-fixed-dim: var(--color-secondary-fixed-dim);
+  --color-on-secondary: var(--color-on-secondary);
+  --color-on-secondary-container: var(--color-on-secondary-container);
+  --color-on-secondary-fixed: var(--color-on-secondary-fixed);
+  --color-on-secondary-fixed-variant: var(--color-on-secondary-fixed-variant);
+
+  --color-tertiary: var(--color-tertiary);
+  --color-tertiary-container: var(--color-tertiary-container);
+  --color-tertiary-fixed: var(--color-tertiary-fixed);
+  --color-tertiary-fixed-dim: var(--color-tertiary-fixed-dim);
+  --color-on-tertiary: var(--color-on-tertiary);
+  --color-on-tertiary-container: var(--color-on-tertiary-container);
+  --color-on-tertiary-fixed: var(--color-on-tertiary-fixed);
+  --color-on-tertiary-fixed-variant: var(--color-on-tertiary-fixed-variant);
+
+  --color-error: var(--color-error);
+  --color-error-container: var(--color-error-container);
+  --color-on-error: var(--color-on-error);
+  --color-on-error-container: var(--color-on-error-container);
+  --color-surface-tint: var(--color-primary);
+
+  --font-headline: "Cairo", sans-serif;
+  --font-body: "Tajawal", sans-serif;
+  --font-label: "Cairo", sans-serif;
+
+  --spacing-space-xs: 0.25rem;
+  --spacing-space-sm: 0.5rem;
+  --spacing-space-md: 1rem;
+  --spacing-space-lg: 1.5rem;
+  --spacing-space-xl: 2.5rem;
+  --spacing-gutter: 1.25rem;
+  --spacing-gutter-mobile: 0.75rem;
+  --spacing-margin: 2rem;
+  --spacing-margin-mobile: 1rem;
+}
+
+@layer base {
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    overscroll-behavior: none;
+    font-family: "Tajawal", sans-serif;
+    background-color: var(--color-background);
+    color: var(--color-on-surface);
+  }
+
+  h1, h2, h3, h4, th, label, button {
+    font-family: "Cairo", sans-serif;
+  }
+}
+
+.font-headline-xl {
+  font-family: "Cairo", sans-serif;
+  font-size: 36px;
+  line-height: 48px;
+  font-weight: 800;
+}
+
+.font-headline-lg {
+  font-family: "Cairo", sans-serif;
+  font-size: 30px;
+  line-height: 40px;
+  font-weight: 700;
+}
+
+.font-headline-md {
+  font-family: "Cairo", sans-serif;
+  font-size: 22px;
+  line-height: 32px;
+  font-weight: 700;
+}
+
+.font-headline-sm {
+  font-family: "Cairo", sans-serif;
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: 600;
+}
+
+.font-label-lg {
+  font-family: "Cairo", sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.font-label-md {
+  font-family: "Cairo", sans-serif;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+}
+
+.font-label-sm {
+  font-family: "Cairo", sans-serif;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+}
+
+.font-body-lg {
+  font-family: "Tajawal", sans-serif;
+  font-size: 16px;
+  line-height: 26px;
+  font-weight: 500;
+}
+
+.font-body-md {
+  font-family: "Tajawal", sans-serif;
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 400;
+}
+
+.font-body-sm {
+  font-family: "Tajawal", sans-serif;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 400;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.material-symbols-outlined {
+  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
+  user-select: none;
+}
+
+@media print {
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+  main {
+    padding: 0 !important;
+  }
+}
