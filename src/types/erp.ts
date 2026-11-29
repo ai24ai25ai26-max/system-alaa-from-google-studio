@@ -11,14 +11,30 @@ export type NavPath =
   | 'user-management'
   | 'settings';
 
-export type OrderStatus = 'مكتمل' | 'قيد التجهيز' | 'آجل' | 'ملغي';
+export type OrderStatus =
+  | 'مكتمل'
+  | 'قيد التجهيز'
+  | 'قيد الشحن'
+  | 'مستلم'
+  | 'مرتجع شحن'
+  | 'آجل'
+  | 'ملغي';
 
 export type PaymentMethod =
   | 'كاش'
   | 'إنستاباي'
   | 'فودافون كاش'
-  | 'بطاقة بنكية'
+  | 'تحويل بنكي'
   | 'آجل';
+
+export type ShippingCompany =
+  | 'بدون شحن'
+  | 'بوسطة'
+  | 'مندوب خاص'
+  | 'أوتو'
+  | 'أخرى';
+
+export type ShippingPayer = 'customer' | 'merchant';
 
 export interface Product {
   id: string;
@@ -60,12 +76,16 @@ export interface Order {
   customerPhone: string;
   items: OrderItem[];
   subtotal: number;
-  tax: number;
   discount: number;
   total: number;
   paymentMethod: PaymentMethod;
   status: OrderStatus;
   source: 'POS' | 'مبيعات';
+  shippingCompany?: ShippingCompany;
+  trackingNumber?: string;
+  shippingCost?: number;
+  shippingPayer?: ShippingPayer;
+  depositAmount?: number;
   notes?: string;
 }
 
@@ -123,7 +143,24 @@ export interface Expense {
   beneficiaryPhone?: string;
   isRecurring: boolean;
   recurringDay?: string;
+  recurringRuleId?: string;
   attachmentName?: string;
+  notes?: string;
+}
+
+export interface RecurringExpenseRule {
+  id: string;
+  title: string;
+  category: ExpenseCategory;
+  baseAmount: number;
+  deductionDay: number; // 1..28 or 30 for last day
+  startDate: string; // YYYY-MM-DD
+  paymentSourceId: string;
+  paymentSourceLabel: string;
+  beneficiary: string;
+  beneficiaryPhone?: string;
+  isActive: boolean;
+  lastGeneratedMonth?: string; // YYYY-MM
   notes?: string;
 }
 
@@ -155,17 +192,6 @@ export interface TreasuryTransaction {
   fees?: number;
   balanceAfter: number;
   reference?: string;
-}
-
-export interface Cheque {
-  id: string;
-  number: string;
-  bank: string;
-  partyName: string;
-  amount: number;
-  dueDate: string;
-  type: 'receivable' | 'payable';
-  status: 'تحت التحصيل' | 'مستحق قريباً' | 'محصل';
 }
 
 export interface LedgerEntry {
@@ -231,10 +257,8 @@ export interface AppNotification {
 
 export interface CompanySettings {
   companyName: string;
-  taxNumber: string;
   commercialRegister: string;
-  vatRate: number;
-  currency: string;
+  currency: 'ج.م (EGP)';
   address: string;
   phone: string;
   whatsappNotifications: boolean;

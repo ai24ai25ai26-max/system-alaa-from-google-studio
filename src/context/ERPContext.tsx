@@ -1,7 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import {
   AppNotification,
-  Cheque,
   CompanySettings,
   Customer,
   Expense,
@@ -13,6 +12,9 @@ import {
   OrderStatus,
   PaymentMethod,
   Product,
+  RecurringExpenseRule,
+  ShippingCompany,
+  ShippingPayer,
   Supplier,
   ToastMessage,
   TreasuryAccount,
@@ -20,13 +22,13 @@ import {
   UserAccount,
 } from '../types/erp';
 import {
-  INITIAL_CHEQUES,
   INITIAL_CUSTOMERS,
   INITIAL_EXPENSES,
   INITIAL_LEDGER_ENTRIES,
   INITIAL_NOTIFICATIONS,
   INITIAL_ORDERS,
   INITIAL_PRODUCTS,
+  INITIAL_RECURRING_RULES,
   INITIAL_SETTINGS,
   INITIAL_SUPPLIERS,
   INITIAL_TRANSACTIONS,
@@ -35,7 +37,7 @@ import {
 } from '../data/seedData';
 import { getCurrentTimeAr, getTodayIsoDate } from '../utils/format';
 
-const STORAGE_KEY = 'aladdin_smart_erp_v1';
+const STORAGE_KEY = 'aladdin_smart_erp_v2';
 
 interface ERPState {
   products: Product[];
@@ -43,9 +45,9 @@ interface ERPState {
   customers: Customer[];
   suppliers: Supplier[];
   expenses: Expense[];
+  recurringRules: RecurringExpenseRule[];
   treasuryAccounts: TreasuryAccount[];
   transactions: TreasuryTransaction[];
-  cheques: Cheque[];
   ledgerEntries: LedgerEntry[];
   users: UserAccount[];
   notifications: AppNotification[];
@@ -74,10 +76,14 @@ interface CreateOrderInput {
   customerId: string;
   items: OrderItem[];
   discount: number;
-  taxRate?: number;
   paymentMethod: PaymentMethod;
   status?: OrderStatus;
   source: 'POS' | 'مبيعات';
+  shippingCompany?: ShippingCompany;
+  trackingNumber?: string;
+  shippingCost?: number;
+  shippingPayer?: ShippingPayer;
+  depositAmount?: number;
   notes?: string;
 }
 
@@ -102,6 +108,7 @@ interface AddExpenseInput {
   beneficiaryPhone?: string;
   isRecurring: boolean;
   recurringDay?: string;
+  startDate?: string;
   attachmentName?: string;
   notes?: string;
 }
@@ -144,12 +151,14 @@ interface ERPContextValue extends ERPState {
   recordSupplyPurchase: (supplierId: string, amount: number, paidNow: number, accountId: string, notes: string) => void;
   recordPayment: (input: RecordPaymentInput) => void;
   addExpense: (input: AddExpenseInput) => void;
+  updateRecurringRule: (ruleId: string, baseAmount: number, deductionDay?: number) => void;
+  toggleRecurringRule: (ruleId: string) => void;
+  runDueRecurringExpenses: (forceNextMonth?: boolean) => number;
   transferFunds: (input: TransferFundsInput) => void;
   addUser: (user: Omit<UserAccount, 'id' | 'lastActive'>) => void;
   updateUser: (user: UserAccount) => void;
   toggleUserStatus: (userId: string) => void;
   updateSettings: (partial: Partial<CompanySettings>) => void;
-  collectCheque: (chequeId: string) => void;
 }
 
 const DEFAULT_STATE: ERPState = {
@@ -158,9 +167,9 @@ const DEFAULT_STATE: ERPState = {
   customers: INITIAL_CUSTOMERS,
   suppliers: INITIAL_SUPPLIERS,
   expenses: INITIAL_EXPENSES,
+  recurringRules: INITIAL_RECURRING_RULES,
   treasuryAccounts: INITIAL_TREASURY_ACCOUNTS,
   transactions: INITIAL_TRANSACTIONS,
-  cheques: INITIAL_CHEQUES,
   ledgerEntries: INITIAL_LEDGER_ENTRIES,
   users: INITIAL_USERS,
   notifications: INITIAL_NOTIFICATIONS,
@@ -177,17 +186,111 @@ function loadInitialState(): ERPState {
     return {
       ...DEFAULT_STATE,
       ...parsed,
-      settings: { ...INITIAL_SETTINGS, ...(parsed.settings ?? {}) },
+      recurringRules: parsed.recurringRules ?? INITIAL_RECURRING_RULES,
+      settings: { ...INITIAL_SETTINGS, ...(parsed.settings ?? {}), currency: 'ج.م (EGP)' },
     };
   } catch {
     return DEFAULT_STATE;
   }
 }
 
+function getCurrentMonthKey(dateObj = new Date()): string {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  return `${y}-${m}`;
+}
+
+function applyDueRecurring(prev: ERPState, targetMonthKey: string, forceAllActive = false): { nextState: ERPState; createdCount: number } {
+  const todayIso = getTodayIsoDate();
+  const todayDay = new Date().getDate();
+  const time = getCurrentTimeAr();
+
+  let createdCount = 0;
+  let updatedAccounts = [...prev.treasuryAccounts];
+  const newExpenses: Expense[] = [];
+  const newTransactions: TreasuryTransaction[] = [];
+
+  const updatedRules = prev.recurringRules.map((rule) => {
+    if (!rule.isActive) return rule;
+    if (rule.startDate > todayIso && !forceAllActive) return rule;
+    if (rule.lastGeneratedMonth && rule.lastGeneratedMonth >= targetMonthKey && !forceAllActive) {
+      return rule;
+    }
+    if (!forceAllActive && todayDay < rule.deductionDay) {
+      return rule;
+    }
+
+    createdCount += 1;
+    const voucher = `EXP-${targetMonthKey.replace('-', '')}-${Math.floor(100 + Math.random() * 899)}`;
+    let accBalanceAfter = 0;
+    updatedAccounts = updatedAccounts.map((acc) => {
+      if (acc.id !== rule.paymentSourceId) return acc;
+      accBalanceAfter = Math.max(0, acc.balance - rule.baseAmount);
+      return { ...acc, balance: accBalanceAfter };
+    });
+
+    const generatedDate = `${targetMonthKey}-${String(Math.min(28, rule.deductionDay)).padStart(2, '0')}`;
+    newExpenses.push({
+      id: `exp-rec-${Date.now()}-${createdCount}`,
+      voucherNumber: voucher,
+      title: `${rule.title} (دورة ${targetMonthKey})`,
+      category: rule.category,
+      amount: rule.baseAmount,
+      date: generatedDate,
+      paymentSourceId: rule.paymentSourceId,
+      paymentSourceLabel: rule.paymentSourceLabel,
+      beneficiary: rule.beneficiary,
+      beneficiaryPhone: rule.beneficiaryPhone,
+      isRecurring: true,
+      recurringDay: String(rule.deductionDay),
+      recurringRuleId: rule.id,
+      notes: rule.notes || 'مصروف دوري مجدول تلقائياً',
+    });
+
+    newTransactions.push({
+      id: `tr-rec-${Date.now()}-${createdCount}`,
+      voucherNumber: `#${voucher}`,
+      date: generatedDate,
+      time,
+      type: 'out',
+      category: 'مصروفات دورية مجدولة',
+      description: `${rule.title} (${targetMonthKey})`,
+      partyName: rule.beneficiary,
+      accountId: rule.paymentSourceId,
+      accountName: rule.paymentSourceLabel,
+      amount: rule.baseAmount,
+      balanceAfter: accBalanceAfter,
+      reference: voucher,
+    });
+
+    return { ...rule, lastGeneratedMonth: targetMonthKey };
+  });
+
+  if (createdCount === 0) {
+    return { nextState: prev, createdCount: 0 };
+  }
+
+  return {
+    createdCount,
+    nextState: {
+      ...prev,
+      recurringRules: updatedRules,
+      expenses: [...newExpenses, ...prev.expenses],
+      treasuryAccounts: updatedAccounts,
+      transactions: [...newTransactions, ...prev.transactions],
+    },
+  };
+}
+
 const ERPContext = createContext<ERPContextValue | null>(null);
 
 export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [state, setState] = useState<ERPState>(loadInitialState);
+  const [state, setState] = useState<ERPState>(() => {
+    const initial = loadInitialState();
+    const { nextState } = applyDueRecurring(initial, getCurrentMonthKey(), false);
+    return nextState;
+  });
+
   const [activePath, setActivePath] = useState<NavPath>('dashboard');
   const [modal, setModal] = useState<ModalState>({ type: 'none' });
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -206,7 +309,6 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     document.documentElement.classList.toggle('dark', state.isDark);
   }, [state.isDark]);
 
-  // Global Ctrl+K shortcut for unified search
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -244,10 +346,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const toggleDemoMode = useCallback(() => {
-    setState((prev) => {
-      const next = !prev.isDemoMode;
-      return { ...prev, isDemoMode: next };
-    });
+    setState((prev) => ({ ...prev, isDemoMode: !prev.isDemoMode }));
     showToast('تم تحديث وضع العرض', 'النظام يعمل بكامل البيانات التفاعلية الحية', 'info');
   }, [showToast]);
 
@@ -274,10 +373,11 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const mapPaymentToAccountId = (method: PaymentMethod): string => {
     switch (method) {
       case 'إنستاباي':
-      case 'فودافون كاش':
         return 'acc-instapay';
-      case 'بطاقة بنكية':
-        return 'acc-cib';
+      case 'فودافون كاش':
+        return 'acc-wallet';
+      case 'تحويل بنكي':
+        return 'acc-bank';
       case 'كاش':
       default:
         return 'acc-cash';
@@ -287,9 +387,12 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const createOrder = useCallback(
     (input: CreateOrderInput): Order => {
       const subtotal = input.items.reduce((sum, it) => sum + it.unitPrice * it.qty, 0);
-      const taxRate = input.taxRate ?? state.settings.vatRate / 100;
-      const tax = Math.round(subtotal * taxRate);
-      const total = Math.max(0, subtotal + tax - input.discount);
+      const shippingCost = input.shippingCost ?? 0;
+      const shippingPayer = input.shippingPayer ?? 'customer';
+      const shippingAddedToCustomer = shippingPayer === 'customer' ? shippingCost : 0;
+      const total = Math.max(0, subtotal - input.discount + shippingAddedToCustomer);
+      const deposit = Math.min(total, Math.max(0, input.depositAmount ?? 0));
+
       const orderNum =
         input.source === 'POS'
           ? `#INV-${Math.floor(98215 + Math.random() * 900)}`
@@ -301,6 +404,14 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const today = getTodayIsoDate();
       const time = getCurrentTimeAr();
 
+      const resolvedStatus: OrderStatus =
+        input.status ??
+        (input.shippingCompany && input.shippingCompany !== 'بدون شحن'
+          ? 'قيد الشحن'
+          : input.paymentMethod === 'آجل'
+          ? 'آجل'
+          : 'مكتمل');
+
       const newOrder: Order = {
         id: `ord-${Date.now()}`,
         orderNumber: orderNum,
@@ -311,44 +422,55 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         customerPhone,
         items: input.items,
         subtotal,
-        tax,
         discount: input.discount,
         total,
         paymentMethod: input.paymentMethod,
-        status: input.status ?? (input.paymentMethod === 'آجل' ? 'آجل' : 'مكتمل'),
+        status: resolvedStatus,
         source: input.source,
+        shippingCompany: input.shippingCompany ?? 'بدون شحن',
+        trackingNumber: input.trackingNumber,
+        shippingCost,
+        shippingPayer,
+        depositAmount: deposit,
         notes: input.notes,
       };
 
       setState((prev) => {
-        // Deduct inventory
         const updatedProducts = prev.products.map((p) => {
           const ordered = input.items.find((it) => it.productId === p.id);
           if (!ordered) return p;
           return { ...p, stock: Math.max(0, p.stock - ordered.qty) };
         });
 
-        // Update customer totals / balance if deferred
+        // Calculate cash collected immediately (full total unless آجل / shipping COD where only deposit is collected now)
+        const collectedNow =
+          input.paymentMethod === 'آجل'
+            ? deposit
+            : total;
+        const addedBalance = Math.max(0, total - collectedNow);
+
         const updatedCustomers = prev.customers.map((c) => {
           if (c.id !== input.customerId) return c;
           return {
             ...c,
             totalPurchases: c.totalPurchases + total,
             lastOrderDate: today,
-            balance: input.paymentMethod === 'آجل' ? c.balance + total : c.balance,
+            balance: c.balance + addedBalance,
           };
         });
 
-        // Update treasury if paid (not آجل)
         let updatedAccounts = prev.treasuryAccounts;
         let updatedTransactions = prev.transactions;
-        if (input.paymentMethod !== 'آجل' && newOrder.status !== 'ملغي') {
-          const targetAccId = mapPaymentToAccountId(input.paymentMethod);
+
+        if (collectedNow > 0 && newOrder.status !== 'ملغي') {
+          const targetAccId = mapPaymentToAccountId(
+            input.paymentMethod === 'آجل' ? 'إنستاباي' : input.paymentMethod
+          );
           let newAccBalance = 0;
-          let accName = 'الخزينة الرئيسية';
+          let accName = 'كاش / الدرج النقدي';
           updatedAccounts = prev.treasuryAccounts.map((acc) => {
             if (acc.id !== targetAccId) return acc;
-            newAccBalance = acc.balance + total;
+            newAccBalance = acc.balance + collectedNow;
             accName = acc.shortName;
             return { ...acc, balance: newAccBalance };
           });
@@ -359,36 +481,37 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             date: today,
             time,
             type: 'in',
-            category: input.source === 'POS' ? 'مبيعات POS' : 'مبيعات فواتير',
-            description: `تحصيل فاتورة ${orderNum} (${input.paymentMethod})`,
+            category: input.paymentMethod === 'آجل' ? 'عربون شحن / طلب' : input.source === 'POS' ? 'مبيعات POS' : 'مبيعات فواتير',
+            description:
+              input.paymentMethod === 'آجل'
+                ? `تحصيل عربون طلب ${orderNum}`
+                : `تحصيل فاتورة ${orderNum} (${input.paymentMethod})`,
             partyName: customerName,
             accountId: targetAccId,
             accountName: accName,
-            amount: total,
+            amount: collectedNow,
             balanceAfter: newAccBalance,
-            reference: orderNum,
+            reference: input.trackingNumber || orderNum,
           };
           updatedTransactions = [newTx, ...prev.transactions];
         }
 
-        // Add ledger entry if customer exists
-        const updatedLedger =
-          cust
-            ? [
-                ...prev.ledgerEntries,
-                {
-                  id: `led-${Date.now()}`,
-                  partyId: cust.id,
-                  partyType: 'customer' as const,
-                  date: today,
-                  voucher: orderNum.replace('#', ''),
-                  type: 'invoice' as const,
-                  description: `فاتورة مبيعات (${input.paymentMethod})`,
-                  debit: total,
-                  credit: input.paymentMethod === 'آجل' ? 0 : total,
-                },
-              ]
-            : prev.ledgerEntries;
+        const updatedLedger = cust
+          ? [
+              ...prev.ledgerEntries,
+              {
+                id: `led-${Date.now()}`,
+                partyId: cust.id,
+                partyType: 'customer' as const,
+                date: today,
+                voucher: orderNum.replace('#', ''),
+                type: 'invoice' as const,
+                description: `فاتورة مبيعات (${input.paymentMethod})`,
+                debit: total,
+                credit: collectedNow,
+              },
+            ]
+          : prev.ledgerEntries;
 
         return {
           ...prev,
@@ -403,11 +526,11 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       showToast(
         `تم إصدار الفاتورة ${orderNum} بنجاح`,
-        `الإجمالي ${total.toLocaleString('en-US')} ج.م — تم تحديث المخزون والخزينة`
+        `الصافي ${total.toLocaleString('en-US')} ج.م — تم تحديث المخزون والخزينة`
       );
       return newOrder;
     },
-    [state.customers, state.settings.vatRate, showToast]
+    [state.customers, showToast]
   );
 
   const updateOrderStatus = useCallback(
@@ -416,7 +539,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ...prev,
         orders: prev.orders.map((o) => (o.id === orderId ? { ...o, status } : o)),
       }));
-      showToast('تم تحديث حالة الطلب', `الحالة الجديدة: ${status}`, 'info');
+      showToast('تم تحديث حالة الطلب والشحن', `الحالة الجديدة: ${status}`, 'info');
     },
     [showToast]
   );
@@ -511,7 +634,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             : s
         );
 
-        let accName = 'الخزينة';
+        let accName = 'كاش / الدرج النقدي';
         let newAccBal = 0;
         const updatedAccounts = prev.treasuryAccounts.map((a) => {
           if (a.id !== accountId || paidNow <= 0) return a;
@@ -598,7 +721,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             })
           : prev.suppliers;
 
-        let accName = 'الخزينة';
+        let accName = 'كاش / الدرج النقدي';
         let newBalance = 0;
         const updatedAccounts = prev.treasuryAccounts.map((acc) => {
           if (acc.id !== input.accountId) return acc;
@@ -658,13 +781,27 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const time = getCurrentTimeAr();
       const voucher = `EXP-${Math.floor(20250142 + Math.random() * 800)}`;
       const account = state.treasuryAccounts.find((a) => a.id === input.paymentSourceId);
-      const sourceLabel = account ? account.shortName : (input.paymentSourceLabel ?? 'الخزينة الرئيسية');
+      const sourceLabel = account ? account.shortName : (input.paymentSourceLabel ?? 'كاش / الدرج النقدي');
+      const ruleId = input.isRecurring ? `rec-${Date.now()}` : undefined;
+      const deductionDayNum =
+        input.recurringDay === 'last' ? 28 : Math.max(1, Math.min(28, Number(input.recurringDay) || 1));
 
       const created: Expense = {
-        ...input,
         id: `exp-${Date.now()}`,
         voucherNumber: voucher,
+        title: input.title,
+        category: input.category,
+        amount: input.amount,
+        date: input.date,
+        paymentSourceId: input.paymentSourceId,
         paymentSourceLabel: sourceLabel,
+        beneficiary: input.beneficiary,
+        beneficiaryPhone: input.beneficiaryPhone,
+        isRecurring: input.isRecurring,
+        recurringDay: input.recurringDay,
+        recurringRuleId: ruleId,
+        attachmentName: input.attachmentName,
+        notes: input.notes,
       };
 
       setState((prev) => {
@@ -681,7 +818,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           date: input.date || getTodayIsoDate(),
           time,
           type: 'out',
-          category: 'مصروفات تشغيلية',
+          category: input.isRecurring ? 'مصروفات دورية مجدولة' : 'مصروفات تشغيلية',
           description: input.title,
           partyName: input.beneficiary,
           accountId: input.paymentSourceId,
@@ -691,17 +828,106 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           reference: voucher,
         };
 
+        const updatedRules: RecurringExpenseRule[] =
+          input.isRecurring && ruleId
+            ? [
+                {
+                  id: ruleId,
+                  title: input.title,
+                  category: input.category,
+                  baseAmount: input.amount,
+                  deductionDay: deductionDayNum,
+                  startDate: input.startDate || input.date || getTodayIsoDate(),
+                  paymentSourceId: input.paymentSourceId,
+                  paymentSourceLabel: sourceLabel,
+                  beneficiary: input.beneficiary,
+                  beneficiaryPhone: input.beneficiaryPhone,
+                  isActive: true,
+                  lastGeneratedMonth: (input.date || getTodayIsoDate()).slice(0, 7),
+                  notes: input.notes,
+                },
+                ...prev.recurringRules,
+              ]
+            : prev.recurringRules;
+
         return {
           ...prev,
           expenses: [created, ...prev.expenses],
+          recurringRules: updatedRules,
           treasuryAccounts: updatedAccounts,
           transactions: [newTx, ...prev.transactions],
         };
       });
 
-      showToast('تم تسجيل سند الصرف بنجاح!', `تم خصم ${input.amount.toLocaleString('en-US')} ج.م من ${sourceLabel}`);
+      showToast(
+        input.isRecurring ? 'تم تسجيل المصروف وتثبيت القاعدة الشهرية!' : 'تم تسجيل سند الصرف بنجاح!',
+        `تم خصم ${input.amount.toLocaleString('en-US')} ج.م من ${sourceLabel}`
+      );
     },
     [state.treasuryAccounts, showToast]
+  );
+
+  const updateRecurringRule = useCallback(
+    (ruleId: string, baseAmount: number, deductionDay?: number) => {
+      setState((prev) => ({
+        ...prev,
+        recurringRules: prev.recurringRules.map((r) =>
+          r.id === ruleId
+            ? {
+                ...r,
+                baseAmount: Math.max(1, baseAmount),
+                deductionDay: deductionDay ?? r.deductionDay,
+              }
+            : r
+        ),
+      }));
+      showToast(
+        'تم تحديث قيمة الالتزام الدوري للأشهر القادمة',
+        `القيمة الجديدة ${baseAmount.toLocaleString('en-US')} ج.م — السجلات التاريخية السابقة لم تتأثر`
+      );
+    },
+    [showToast]
+  );
+
+  const toggleRecurringRule = useCallback(
+    (ruleId: string) => {
+      setState((prev) => ({
+        ...prev,
+        recurringRules: prev.recurringRules.map((r) =>
+          r.id === ruleId ? { ...r, isActive: !r.isActive } : r
+        ),
+      }));
+      showToast('تم تحديث حالة الجدولة الشهرية', 'تم تطبيق الحالة فوراً', 'info');
+    },
+    [showToast]
+  );
+
+  const runDueRecurringExpenses = useCallback(
+    (forceNextMonth = false): number => {
+      let generated = 0;
+      const now = new Date();
+      if (forceNextMonth) {
+        now.setMonth(now.getMonth() + 1);
+      }
+      const targetKey = getCurrentMonthKey(now);
+
+      setState((prev) => {
+        const { nextState, createdCount } = applyDueRecurring(prev, targetKey, forceNextMonth);
+        generated = createdCount;
+        return nextState;
+      });
+
+      if (generated > 0) {
+        showToast(
+          `تم توليد ${generated} قيود مصروفات دورية`,
+          `تم الترحيل لشهر ${targetKey} بالقيم المحدثة وخصمها من الخزينة`
+        );
+      } else {
+        showToast('لا توجد التزامات دورية معلقة لهذا الشهر', 'كافة البنود المجدولة مرحّلة بالفعل', 'info');
+      }
+      return generated;
+    },
+    [showToast]
   );
 
   const transferFunds = useCallback(
@@ -808,48 +1034,9 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     (partial: Partial<CompanySettings>) => {
       setState((prev) => ({
         ...prev,
-        settings: { ...prev.settings, ...partial },
+        settings: { ...prev.settings, ...partial, currency: 'ج.م (EGP)' },
       }));
       showToast('تم حفظ إعدادات النظام', 'تم تطبيق التغييرات على كافة الفروع');
-    },
-    [showToast]
-  );
-
-  const collectCheque = useCallback(
-    (chequeId: string) => {
-      setState((prev) => {
-        const chq = prev.cheques.find((c) => c.id === chequeId);
-        if (!chq || chq.status === 'محصل') return prev;
-        const delta = chq.type === 'receivable' ? chq.amount : -chq.amount;
-        let newBal = 0;
-        const updatedAccounts = prev.treasuryAccounts.map((acc) => {
-          if (acc.id !== 'acc-cib') return acc;
-          newBal = Math.max(0, acc.balance + delta);
-          return { ...acc, balance: newBal };
-        });
-        const newTx: TreasuryTransaction = {
-          id: `tr-${Date.now()}`,
-          voucherNumber: `#${chq.number}`,
-          date: getTodayIsoDate(),
-          time: getCurrentTimeAr(),
-          type: chq.type === 'receivable' ? 'in' : 'out',
-          category: 'تحصيل/صرف شيك بنكي',
-          description: `تسوية شيك رقم ${chq.number} (${chq.bank})`,
-          partyName: chq.partyName,
-          accountId: 'acc-cib',
-          accountName: 'حساب بنك CIB',
-          amount: chq.amount,
-          balanceAfter: newBal,
-          reference: chq.number,
-        };
-        return {
-          ...prev,
-          cheques: prev.cheques.map((c) => (c.id === chequeId ? { ...c, status: 'محصل' } : c)),
-          treasuryAccounts: updatedAccounts,
-          transactions: [newTx, ...prev.transactions],
-        };
-      });
-      showToast('تمت تسوية الشيك البنكي', 'تم ترحيل قيمة الشيك إلى حساب بنك CIB');
     },
     [showToast]
   );
@@ -885,12 +1072,14 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         recordSupplyPurchase,
         recordPayment,
         addExpense,
+        updateRecurringRule,
+        toggleRecurringRule,
+        runDueRecurringExpenses,
         transferFunds,
         addUser,
         updateUser,
         toggleUserStatus,
         updateSettings,
-        collectCheque,
       }}
     >
       {children}

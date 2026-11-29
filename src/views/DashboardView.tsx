@@ -38,19 +38,19 @@ export const DashboardView: React.FC = () => {
 
   // Payment channels breakdown from live orders
   const channelStats = useMemo(() => {
-    const active = orders.filter((o) => o.status !== 'ملغي');
+    const active = orders.filter((o) => o.status !== 'ملغي' && o.status !== 'مرتجع شحن');
     const sumBy = (m: string) =>
       active.filter((o) => o.paymentMethod === m).reduce((s, o) => s + o.total, 0);
     const cash = sumBy('كاش');
     const instapay = sumBy('إنستاباي') + sumBy('فودافون كاش');
-    const card = sumBy('بطاقة بنكية');
+    const bank = sumBy('تحويل بنكي');
     const deferred = sumBy('آجل');
-    const grand = cash + instapay + card + deferred || 1;
+    const grand = cash + instapay + bank + deferred || 1;
     return [
       { label: 'كاش وخزينة', value: cash, pct: Math.round((cash / grand) * 100), color: '#ff6b57' },
       { label: 'إنستاباي ومحافظ', value: instapay, pct: Math.round((instapay / grand) * 100), color: '#006398' },
-      { label: 'بطاقات بنكية', value: card, pct: Math.round((card / grand) * 100), color: '#10b981' },
-      { label: 'مبيعات آجلة', value: deferred, pct: Math.round((deferred / grand) * 100), color: '#fd8863' },
+      { label: 'تحويل بنكي', value: bank, pct: Math.round((bank / grand) * 100), color: '#10b981' },
+      { label: 'مبيعات آجلة / COD', value: deferred, pct: Math.round((deferred / grand) * 100), color: '#fd8863' },
     ];
   }, [orders]);
 
@@ -423,11 +423,11 @@ export const DashboardView: React.FC = () => {
                   <td className="p-3.5">
                     <span
                       className={`px-2.5 py-0.5 rounded-full font-label-sm font-bold ${
-                        ord.status === 'مكتمل'
+                        ord.status === 'مكتمل' || ord.status === 'مستلم'
                           ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                           : ord.status === 'آجل'
                           ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
-                          : ord.status === 'قيد التجهيز'
+                          : ord.status === 'قيد التجهيز' || ord.status === 'قيد الشحن'
                           ? 'bg-tertiary-fixed text-tertiary'
                           : 'bg-error-container text-error'
                       }`}

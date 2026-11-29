@@ -24,8 +24,8 @@ export const AladdinAIAssistant: React.FC = () => {
     customers,
     suppliers,
     expenses,
+    recurringRules,
     treasuryAccounts,
-    cheques,
   } = useERP();
 
   const [input, setInput] = useState('');
@@ -74,7 +74,8 @@ export const AladdinAIAssistant: React.FC = () => {
         costPrice: p.costPrice,
         stock: p.stock,
       })),
-      upcomingCheques: cheques.filter((c) => c.status !== 'محصل'),
+      recurringMonthlyObligations: recurringRules.filter((r) => r.isActive),
+      shippingOrdersCount: orders.filter((o) => o.status === 'قيد الشحن').length,
     };
   };
 

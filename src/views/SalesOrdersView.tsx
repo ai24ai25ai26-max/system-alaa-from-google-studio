@@ -20,7 +20,8 @@ export const SalesOrdersView: React.FC = () => {
         q &&
         !o.orderNumber.toLowerCase().includes(q) &&
         !o.customerName.toLowerCase().includes(q) &&
-        !o.customerPhone.includes(q)
+        !o.customerPhone.includes(q) &&
+        !(o.trackingNumber || '').toLowerCase().includes(q)
       ) {
         return false;
       }
@@ -29,13 +30,14 @@ export const SalesOrdersView: React.FC = () => {
   }, [orders, search, statusFilter, paymentFilter]);
 
   const totalValue = useMemo(
-    () => orders.filter((o) => o.status !== 'ملغي').reduce((s, o) => s + o.total, 0),
+    () => orders.filter((o) => o.status !== 'ملغي' && o.status !== 'مرتجع شحن').reduce((s, o) => s + o.total, 0),
     [orders]
   );
-  const completedCount = orders.filter((o) => o.status === 'مكتمل').length;
+  const completedCount = orders.filter((o) => o.status === 'مكتمل' || o.status === 'مستلم').length;
+  const shippingCount = orders.filter((o) => o.status === 'قيد الشحن').length;
   const deferredTotal = orders
-    .filter((o) => o.status === 'آجل')
-    .reduce((s, o) => s + o.total, 0);
+    .filter((o) => o.status === 'آجل' || o.status === 'قيد الشحن')
+    .reduce((s, o) => s + Math.max(0, o.total - (o.depositAmount ?? 0)), 0);
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -51,16 +53,18 @@ export const SalesOrdersView: React.FC = () => {
       selectedIds.length > 0 ? filtered.filter((o) => selectedIds.includes(o.id)) : filtered;
     downloadCsv(
       'orders-sales-report.csv',
-      ['رقم الفاتورة', 'التاريخ', 'العميل', 'الهاتف', 'طريقة الدفع', 'الإجمالي', 'الحالة', 'المصدر'],
+      ['رقم الفاتورة', 'التاريخ', 'العميل', 'الهاتف', 'طريقة الدفع', 'شركة الشحن', 'رقم البوليصة', 'العربون', 'الإجمالي', 'الحالة'],
       rowsToExport.map((o) => [
         o.orderNumber,
         o.date,
         o.customerName,
         o.customerPhone,
         o.paymentMethod,
+        o.shippingCompany ?? 'بدون شحن',
+        o.trackingNumber ?? '-',
+        o.depositAmount ?? 0,
         o.total,
         o.status,
-        o.source,
       ])
     );
     showToast('تم تصدير سجل الطلبات', `تم تصدير ${rowsToExport.length} فاتورة بصيغة CSV`);
@@ -113,19 +117,19 @@ export const SalesOrdersView: React.FC = () => {
           </span>
         </div>
         <div className="p-4 rounded-2xl bg-surface-container-lowest/85 shadow-sm border border-outline-variant/20">
-          <span className="font-label-sm text-outline block">عدد الفواتير الكلي</span>
+          <span className="font-label-sm text-outline block">قيد الشحن مع المناديب</span>
           <span className="font-headline-md font-extrabold text-tertiary mt-1 block">
-            {orders.length} فاتورة
+            {shippingCount} شحنة نشطة
           </span>
         </div>
         <div className="p-4 rounded-2xl bg-surface-container-lowest/85 shadow-sm border border-outline-variant/20">
-          <span className="font-label-sm text-outline block">الفواتير المكتملة المسددة</span>
+          <span className="font-label-sm text-outline block">الفواتير المكتملة والمستلمة</span>
           <span className="font-headline-md font-extrabold text-emerald-600 mt-1 block">
             {completedCount} مكتملة
           </span>
         </div>
         <div className="p-4 rounded-2xl bg-surface-container-lowest/85 shadow-sm border border-outline-variant/20">
-          <span className="font-label-sm text-outline block">مبالغ فواتير آجلة</span>
+          <span className="font-label-sm text-outline block">متبقي للتحصيل (آجل / COD)</span>
           <span className="font-headline-md font-extrabold text-primary mt-1 block">
             {formatCurrency(deferredTotal)}
           </span>
@@ -143,7 +147,7 @@ export const SalesOrdersView: React.FC = () => {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="بحث برقم الفاتورة، اسم العميل، أو الهاتف..."
+              placeholder="بحث برقم الفاتورة، البوليصة، العميل، أو الهاتف..."
               className="w-full h-[42px] pr-10 pl-3 rounded-xl bg-surface-container-low text-on-surface font-body-sm focus:outline-none focus:ring-2 focus:ring-primary-container/40"
             />
           </div>
@@ -156,6 +160,9 @@ export const SalesOrdersView: React.FC = () => {
             <option value="all">جميع الحالات</option>
             <option value="مكتمل">مكتمل</option>
             <option value="قيد التجهيز">قيد التجهيز</option>
+            <option value="قيد الشحن">قيد الشحن</option>
+            <option value="مستلم">مستلم</option>
+            <option value="مرتجع شحن">مرتجع شحن</option>
             <option value="آجل">آجل</option>
             <option value="ملغي">ملغي</option>
           </select>
@@ -169,7 +176,7 @@ export const SalesOrdersView: React.FC = () => {
             <option value="كاش">كاش</option>
             <option value="إنستاباي">إنستاباي</option>
             <option value="فودافون كاش">فودافون كاش</option>
-            <option value="بطاقة بنكية">بطاقة بنكية</option>
+            <option value="تحويل بنكي">تحويل بنكي</option>
             <option value="آجل">آجل</option>
           </select>
         </div>
@@ -205,7 +212,7 @@ export const SalesOrdersView: React.FC = () => {
                 </th>
                 <th className="p-3.5">رقم الطلب</th>
                 <th className="p-3.5">العميل</th>
-                <th className="p-3.5">الأصناف</th>
+                <th className="p-3.5">الشحن والبوليصة</th>
                 <th className="p-3.5">التاريخ</th>
                 <th className="p-3.5">طريقة الدفع</th>
                 <th className="p-3.5">الإجمالي</th>
@@ -226,14 +233,30 @@ export const SalesOrdersView: React.FC = () => {
                   </td>
                   <td className="p-3.5">
                     <span className="font-mono font-bold text-primary block">{ord.orderNumber}</span>
-                    <span className="text-[11px] text-outline">{ord.source}</span>
+                    <span className="text-[11px] text-outline">
+                      {ord.source} • {ord.items.reduce((s, i) => s + i.qty, 0)} قطعة
+                    </span>
                   </td>
                   <td className="p-3.5">
                     <span className="font-label-md font-bold text-on-surface block">{ord.customerName}</span>
                     <span className="font-mono text-xs text-outline">{ord.customerPhone}</span>
                   </td>
-                  <td className="p-3.5 text-xs text-on-surface-variant">
-                    {ord.items.reduce((s, i) => s + i.qty, 0)} قطعة ({ord.items.length} أصناف)
+                  <td className="p-3.5 text-xs">
+                    {ord.shippingCompany && ord.shippingCompany !== 'بدون شحن' ? (
+                      <div>
+                        <span className="font-bold text-tertiary block">{ord.shippingCompany}</span>
+                        <span className="font-mono text-[11px] text-outline block">
+                          {ord.trackingNumber || 'بدون بوليصة'}
+                        </span>
+                        {(ord.depositAmount ?? 0) > 0 && (
+                          <span className="text-[11px] text-emerald-600 font-semibold">
+                            عربون: {formatCurrency(ord.depositAmount ?? 0)}
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-outline">استلام مباشر</span>
+                    )}
                   </td>
                   <td className="p-3.5 text-xs text-outline">
                     {ord.date} • {ord.time}
@@ -248,6 +271,9 @@ export const SalesOrdersView: React.FC = () => {
                     >
                       <option value="مكتمل">مكتمل</option>
                       <option value="قيد التجهيز">قيد التجهيز</option>
+                      <option value="قيد الشحن">قيد الشحن</option>
+                      <option value="مستلم">مستلم</option>
+                      <option value="مرتجع شحن">مرتجع شحن</option>
                       <option value="آجل">آجل</option>
                       <option value="ملغي">ملغي</option>
                     </select>

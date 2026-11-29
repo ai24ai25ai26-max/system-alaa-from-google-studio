@@ -42,7 +42,7 @@ export const SettingsView: React.FC<{ initialTab?: SettingsTab }> = ({ initialTa
               : 'إعدادات النظام والأمان المتقدمة'}
           </h1>
           <p className="font-body-md text-on-surface-variant">
-            التحكم في حسابات الموظفين، أدوار الوصول (RBAC)، بيانات الشركة الضريبية، والنسخ الاحتياطي السحابي
+            التحكم في حسابات الموظفين، أدوار الوصول (RBAC)، بيانات النشاط التجاري، والنسخ الاحتياطي السحابي
           </p>
         </div>
         <div className="flex items-center gap-2.5">
@@ -80,13 +80,15 @@ export const SettingsView: React.FC<{ initialTab?: SettingsTab }> = ({ initialTa
           </span>
         </div>
         <div className="p-4 rounded-2xl bg-surface-container-lowest/85 shadow-sm border border-outline-variant/20">
-          <span className="font-label-sm text-outline block">جاهزية معيار ISO 27001</span>
-          <span className="font-headline-md font-extrabold text-emerald-600 mt-1 block">96% آمن ومشفّر</span>
+          <span className="font-label-sm text-outline block">النسخ الاحتياطي السحابي</span>
+          <span className="font-headline-md font-extrabold text-emerald-600 mt-1 block">
+            {settings.autoDailyBackup ? 'تلقائي يومياً' : 'يدوي فقط'}
+          </span>
         </div>
         <div className="p-4 rounded-2xl bg-surface-container-lowest/85 shadow-sm border border-outline-variant/20">
-          <span className="font-label-sm text-outline block">ضريبة القيمة المضافة</span>
+          <span className="font-label-sm text-outline block">العملة المعتمدة والتسعير</span>
           <span className="font-headline-md font-extrabold text-primary mt-1 block">
-            {settings.vatRate}% مفعلة
+            {settings.currency} • صافي
           </span>
         </div>
       </div>
@@ -96,7 +98,7 @@ export const SettingsView: React.FC<{ initialTab?: SettingsTab }> = ({ initialTa
         {[
           { id: 'users', label: 'فريق العمل والمستخدمون', icon: 'manage_accounts' },
           { id: 'rbac', label: 'مصفوفة الصلاحيات (RBAC)', icon: 'admin_panel_settings' },
-          { id: 'company', label: 'بيانات المنشأة والضرائب', icon: 'business' },
+          { id: 'company', label: 'بيانات المنشأة والعملة', icon: 'business' },
           { id: 'backups', label: 'النسخ الاحتياطي السحابي', icon: 'cloud_done' },
           { id: 'notifications', label: 'إشعارات واتساب والتقارير', icon: 'notifications_active' },
         ].map((t) => (
@@ -238,19 +240,24 @@ export const SettingsView: React.FC<{ initialTab?: SettingsTab }> = ({ initialTa
         </div>
       )}
 
-      {/* TAB 3: Company & Tax */}
+      {/* TAB 3: Company Profile */}
       {tab === 'company' && (
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            updateSettings(formSettings);
+            updateSettings({ ...formSettings, currency: 'ج.م (EGP)' });
           }}
           className="p-6 rounded-2xl bg-surface-container-lowest/90 shadow-sm border border-outline-variant/20 space-y-4"
         >
-          <h2 className="font-headline-sm text-on-surface font-bold">بيانات المنشأة والضريبة الإلكترونية</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-headline-sm text-on-surface font-bold">بيانات المنشأة التجارية والعملة</h2>
+            <span className="px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-label-sm font-bold">
+              العملة المعتمدة: ج.م (EGP) — أسعار صافية
+            </span>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="font-label-sm text-on-surface font-semibold block mb-1">اسم الشركة التجاري</label>
+              <label className="font-label-sm text-on-surface font-semibold block mb-1">اسم النشاط التجاري</label>
               <input
                 type="text"
                 value={formSettings.companyName}
@@ -259,23 +266,21 @@ export const SettingsView: React.FC<{ initialTab?: SettingsTab }> = ({ initialTa
               />
             </div>
             <div>
-              <label className="font-label-sm text-on-surface font-semibold block mb-1">رقم التسجيل الضريبي</label>
+              <label className="font-label-sm text-on-surface font-semibold block mb-1">السجل التجاري</label>
               <input
                 type="text"
-                value={formSettings.taxNumber}
-                onChange={(e) => setFormSettings({ ...formSettings, taxNumber: e.target.value })}
+                value={formSettings.commercialRegister}
+                onChange={(e) => setFormSettings({ ...formSettings, commercialRegister: e.target.value })}
                 className="w-full h-[42px] px-3.5 rounded-xl bg-surface-container-low text-on-surface font-mono"
               />
             </div>
             <div>
-              <label className="font-label-sm text-on-surface font-semibold block mb-1">نسبة ضريبة القيمة المضافة (%)</label>
+              <label className="font-label-sm text-on-surface font-semibold block mb-1">رقم الهاتف الرسمي</label>
               <input
-                type="number"
-                value={formSettings.vatRate}
-                onChange={(e) =>
-                  setFormSettings({ ...formSettings, vatRate: Math.max(0, Number(e.target.value) || 0) })
-                }
-                className="w-full h-[42px] px-3.5 rounded-xl bg-surface-container-low text-on-surface font-mono font-bold tabular-nums"
+                type="text"
+                value={formSettings.phone}
+                onChange={(e) => setFormSettings({ ...formSettings, phone: e.target.value })}
+                className="w-full h-[42px] px-3.5 rounded-xl bg-surface-container-low text-on-surface font-mono"
               />
             </div>
             <div>

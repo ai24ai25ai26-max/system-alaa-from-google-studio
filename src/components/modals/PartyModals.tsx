@@ -222,7 +222,7 @@ export const AddSupplierModal: React.FC = () => {
               >
                 <option>آجل 30 يوم</option>
                 <option>نقدي / آجل 15 يوم</option>
-                <option>شيكات بنكية 45 يوم</option>
+                <option>تحويل بنكي آجل 45 يوم</option>
                 <option>دفع عند الاستلام</option>
               </select>
             </div>

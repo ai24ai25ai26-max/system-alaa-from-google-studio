@@ -1,6 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useERP } from '../context/ERPContext';
-import { OrderItem, PaymentMethod, Product } from '../types/erp';
+import {
+  OrderItem,
+  PaymentMethod,
+  Product,
+  ShippingCompany,
+  ShippingPayer,
+} from '../types/erp';
 import { formatCurrency } from '../utils/format';
 import { SmartImage } from '../components/common/SmartImage';
 
@@ -8,7 +14,6 @@ export const POSView: React.FC = () => {
   const {
     products,
     customers,
-    settings,
     createOrder,
     openModal,
     setActivePath,
@@ -21,6 +26,12 @@ export const POSView: React.FC = () => {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('كاش');
   const [couponCode, setCouponCode] = useState('');
   const [manualDiscount, setManualDiscount] = useState(0);
+  const [showShipping, setShowShipping] = useState(false);
+  const [shippingCompany, setShippingCompany] = useState<ShippingCompany>('بوسطة');
+  const [trackingNumber, setTrackingNumber] = useState('');
+  const [shippingCost, setShippingCost] = useState(0);
+  const [shippingPayer, setShippingPayer] = useState<ShippingPayer>('customer');
+  const [depositAmount, setDepositAmount] = useState(0);
   const [heldCart, setHeldCart] = useState<OrderItem[] | null>(null);
   const [cart, setCart] = useState<OrderItem[]>(() => {
     const p1 = products[0];
@@ -96,8 +107,10 @@ export const POSView: React.FC = () => {
   const vipDiscount = selectedCustomer?.type === 'VIP' ? Math.round(subtotal * 0.05) : 0;
   const couponDiscount = couponCode.trim().toUpperCase() === 'ALADDIN10' ? Math.round(subtotal * 0.1) : 0;
   const totalDiscount = manualDiscount + vipDiscount + couponDiscount;
-  const tax = Math.round(subtotal * (settings.vatRate / 100));
-  const netTotal = Math.max(0, subtotal + tax - totalDiscount);
+  const effectiveShipping = showShipping && shippingCompany !== 'بدون شحن' ? shippingCost : 0;
+  const shippingAddedToCustomer = shippingPayer === 'customer' ? effectiveShipping : 0;
+  const netTotal = Math.max(0, subtotal - totalDiscount + shippingAddedToCustomer);
+  const appliedDeposit = Math.min(netTotal, Math.max(0, depositAmount));
 
   const handleCheckout = () => {
     if (cart.length === 0) {
@@ -110,11 +123,22 @@ export const POSView: React.FC = () => {
       discount: totalDiscount,
       paymentMethod,
       source: 'POS',
-      notes: 'فاتورة نقطة بيع فورية — وردية #104',
+      shippingCompany: showShipping ? shippingCompany : 'بدون شحن',
+      trackingNumber: showShipping ? trackingNumber.trim() || undefined : undefined,
+      shippingCost: effectiveShipping,
+      shippingPayer,
+      depositAmount: appliedDeposit,
+      notes: showShipping
+        ? `فاتورة POS مع شحن (${shippingCompany}) — وردية #104`
+        : 'فاتورة نقطة بيع فورية — وردية #104',
     });
     setCart([]);
     setManualDiscount(0);
     setCouponCode('');
+    setShowShipping(false);
+    setTrackingNumber('');
+    setShippingCost(0);
+    setDepositAmount(0);
   };
 
   // F10 Checkout & Ctrl+D Drawer hotkeys matching Stitch POS HTML
@@ -440,16 +464,94 @@ export const POSView: React.FC = () => {
               />
             </div>
 
-            {/* Totals Breakdown */}
+            {/* Collapsible Shipping & Courier Panel */}
+            <div className="rounded-2xl bg-surface-container-low/70 border border-outline-variant/20 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowShipping((prev) => !prev)}
+                className="w-full px-3.5 py-2.5 flex items-center justify-between text-right hover:bg-surface-container-low transition-colors"
+              >
+                <span className="flex items-center gap-2 font-label-md font-bold text-on-surface">
+                  <span className="material-symbols-outlined text-lg text-tertiary">local_shipping</span>
+                  <span>بيانات الشحن والمندوب والعربون</span>
+                  {showShipping && effectiveShipping > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-tertiary-fixed text-tertiary text-[11px]">
+                      {shippingCompany}
+                    </span>
+                  )}
+                </span>
+                <span className="material-symbols-outlined text-lg text-outline">
+                  {showShipping ? 'expand_less' : 'expand_more'}
+                </span>
+              </button>
+
+              {showShipping && (
+                <div className="px-3.5 pb-3.5 pt-1 space-y-2 border-t border-outline-variant/15">
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={shippingCompany}
+                      onChange={(e) => setShippingCompany(e.target.value as ShippingCompany)}
+                      className="h-9 px-2.5 rounded-xl bg-surface-container-lowest text-on-surface font-label-sm focus:outline-none"
+                    >
+                      <option value="بوسطة">بوسطة (Bosta)</option>
+                      <option value="مندوب خاص">مندوب خاص</option>
+                      <option value="أوتو">أوتو (OTO)</option>
+                      <option value="أخرى">شركة أخرى</option>
+                    </select>
+                    <input
+                      type="text"
+                      value={trackingNumber}
+                      onChange={(e) => setTrackingNumber(e.target.value)}
+                      placeholder="رقم البوليصة"
+                      className="h-9 px-2.5 rounded-xl bg-surface-container-lowest text-on-surface font-mono text-xs focus:outline-none"
+                    />
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <input
+                      type="number"
+                      min={0}
+                      value={shippingCost || ''}
+                      onChange={(e) => setShippingCost(Math.max(0, Number(e.target.value) || 0))}
+                      placeholder="تكلفة الشحن"
+                      className="h-9 px-2.5 rounded-xl bg-surface-container-lowest text-on-surface font-mono text-xs tabular-nums focus:outline-none"
+                    />
+                    <select
+                      value={shippingPayer}
+                      onChange={(e) => setShippingPayer(e.target.value as ShippingPayer)}
+                      className="h-9 px-2 rounded-xl bg-surface-container-lowest text-on-surface font-label-sm focus:outline-none"
+                    >
+                      <option value="customer">على العميل</option>
+                      <option value="merchant">على التاجر</option>
+                    </select>
+                    <input
+                      type="number"
+                      min={0}
+                      value={depositAmount || ''}
+                      onChange={(e) => setDepositAmount(Math.max(0, Number(e.target.value) || 0))}
+                      placeholder="عربون مقدم"
+                      className="h-9 px-2.5 rounded-xl bg-surface-container-lowest text-on-surface font-mono text-xs tabular-nums focus:outline-none"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Totals Breakdown (Net Prices — No VAT) */}
             <div className="p-3.5 rounded-2xl bg-surface-container-low/80 space-y-1.5 text-sm tabular-nums">
               <div className="flex justify-between">
-                <span className="text-outline">المجموع الفرعي:</span>
+                <span className="text-outline">المجموع الفرعي الصافي:</span>
                 <span className="font-bold text-on-surface">{formatCurrency(subtotal)}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-outline">ضريبة القيمة المضافة ({settings.vatRate}%):</span>
-                <span className="font-bold text-on-surface">{formatCurrency(tax)}</span>
-              </div>
+              {effectiveShipping > 0 && (
+                <div className="flex justify-between">
+                  <span className="text-outline">
+                    الشحن ({shippingPayer === 'customer' ? 'على العميل' : 'على التاجر'}):
+                  </span>
+                  <span className="font-bold text-tertiary">
+                    {shippingPayer === 'customer' ? `+${formatCurrency(effectiveShipping)}` : '0 ج.م (مجاني)'}
+                  </span>
+                </div>
+              )}
               {totalDiscount > 0 && (
                 <div className="flex justify-between text-emerald-600 font-bold">
                   <span>إجمالي الخصومات:</span>
@@ -460,11 +562,17 @@ export const POSView: React.FC = () => {
                 <span>الإجمالي المطلوب:</span>
                 <span>{formatCurrency(netTotal)}</span>
               </div>
+              {appliedDeposit > 0 && (
+                <div className="flex justify-between text-xs font-bold text-emerald-600 pt-1">
+                  <span>عربون محصل مقدماً ({formatCurrency(appliedDeposit)}):</span>
+                  <span>المتبقي {formatCurrency(Math.max(0, netTotal - appliedDeposit))}</span>
+                </div>
+              )}
             </div>
 
-            {/* 5 Payment Methods */}
+            {/* 5 Standardized Payment Methods */}
             <div className="grid grid-cols-5 gap-1.5">
-              {(['كاش', 'إنستاباي', 'فودافون كاش', 'بطاقة بنكية', 'آجل'] as PaymentMethod[]).map((m) => (
+              {(['كاش', 'إنستاباي', 'فودافون كاش', 'تحويل بنكي', 'آجل'] as PaymentMethod[]).map((m) => (
                 <button
                   key={m}
                   type="button"

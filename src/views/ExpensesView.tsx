@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useERP } from '../context/ERPContext';
-import { ExpenseCategory } from '../types/erp';
+import { ExpenseCategory, RecurringExpenseRule } from '../types/erp';
 import { downloadCsv, formatCurrency } from '../utils/format';
 
 const CATEGORY_LABELS: Record<ExpenseCategory, { label: string; icon: string }> = {
@@ -13,10 +13,35 @@ const CATEGORY_LABELS: Record<ExpenseCategory, { label: string; icon: string }> 
 };
 
 export const ExpensesView: React.FC = () => {
-  const { expenses, openModal, showToast } = useERP();
+  const {
+    expenses,
+    recurringRules,
+    openModal,
+    showToast,
+    updateRecurringRule,
+    toggleRecurringRule,
+    runDueRecurringExpenses,
+  } = useERP();
+
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<'all' | ExpenseCategory>('all');
   const [onlyRecurring, setOnlyRecurring] = useState(false);
+
+  const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
+  const [editAmount, setEditAmount] = useState<number>(0);
+  const [editDay, setEditDay] = useState<number>(1);
+
+  const startEditRule = (rule: RecurringExpenseRule) => {
+    setEditingRuleId(rule.id);
+    setEditAmount(rule.baseAmount);
+    setEditDay(rule.deductionDay);
+  };
+
+  const saveEditRule = (ruleId: string) => {
+    if (editAmount <= 0) return;
+    updateRecurringRule(ruleId, editAmount, editDay);
+    setEditingRuleId(null);
+  };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -39,7 +64,10 @@ export const ExpensesView: React.FC = () => {
   const rentTotal = expenses.filter((e) => e.category === 'rent').reduce((s, e) => s + e.amount, 0);
   const salariesTotal = expenses.filter((e) => e.category === 'salaries').reduce((s, e) => s + e.amount, 0);
   const shippingTotal = expenses.filter((e) => e.category === 'shipping').reduce((s, e) => s + e.amount, 0);
-  const recurringExpenses = expenses.filter((e) => e.isRecurring);
+  const activeRecurringMonthlyTotal = useMemo(
+    () => recurringRules.filter((r) => r.isActive).reduce((s, r) => s + r.baseAmount, 0),
+    [recurringRules]
+  );
 
   return (
     <div className="space-y-space-lg">
@@ -48,16 +76,16 @@ export const ExpensesView: React.FC = () => {
         <div>
           <div className="flex items-center gap-2 mb-1">
             <span className="px-2.5 py-0.5 rounded-full bg-primary-container/15 text-primary font-label-sm font-bold">
-              السجلات المالية لعام 2025
+              التزامات دورية مجدولة ومصاريف تشغيلية
             </span>
-            <span className="text-outline font-body-sm">الربع الثاني (Q2)</span>
+            <span className="text-outline font-body-sm">صرف مباشر صافي بالعملة المحلية (ج.م)</span>
           </div>
-          <h1 className="font-headline-lg text-on-surface">إدارة المصروفات التشغيلية والإدارية</h1>
+          <h1 className="font-headline-lg text-on-surface">إدارة المصروفات والالتزامات الدورية الشهرية</h1>
           <p className="font-body-md text-on-surface-variant">
-            متابعة دقيقة لمسارات التدفق النقدي ومصاريف التوريد والتشغيل والالتزامات الدورية
+            متابعة دقيقة للمنصرف الفعلي وجدولة الإيجارات والمصاريف الثابتة شهرياً دون تعديل الفواتير التاريخية
           </p>
         </div>
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={() => {
@@ -96,12 +124,12 @@ export const ExpensesView: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter tabular-nums">
         <div className="p-4 rounded-2xl bg-surface-container-lowest/85 shadow-sm border border-outline-variant/20 flex items-center justify-between">
           <div>
-            <span className="font-label-sm text-outline block mb-1">إجمالي المنصرف الشهري</span>
+            <span className="font-label-sm text-outline block mb-1">إجمالي المنصرف المسجل</span>
             <span className="font-headline-md font-extrabold text-on-surface block">
               {formatCurrency(totalExpenses)}
             </span>
             <span className="font-label-sm text-primary flex items-center gap-1 mt-1">
-              <span className="material-symbols-outlined text-xs">trending_up</span> +8.2% عن الشهر الماضي
+              <span className="material-symbols-outlined text-xs">receipt</span> {expenses.length} سند صرف
             </span>
           </div>
           <div className="w-12 h-12 rounded-xl bg-primary-container/15 text-primary flex items-center justify-center">
@@ -115,7 +143,7 @@ export const ExpensesView: React.FC = () => {
             <span className="font-headline-md font-extrabold text-on-surface block">
               {formatCurrency(rentTotal)}
             </span>
-            <span className="font-label-sm text-emerald-600 block mt-1">تم سداد 100%</span>
+            <span className="font-label-sm text-emerald-600 block mt-1">مجدول تلقائياً شهرياً</span>
           </div>
           <div className="w-12 h-12 rounded-xl bg-surface-container-high text-on-surface-variant flex items-center justify-center">
             <span className="material-symbols-outlined text-2xl">warehouse</span>
@@ -128,7 +156,7 @@ export const ExpensesView: React.FC = () => {
             <span className="font-headline-md font-extrabold text-on-surface block">
               {formatCurrency(salariesTotal)}
             </span>
-            <span className="font-label-sm text-outline block mt-1">24 موظف وعامل</span>
+            <span className="font-label-sm text-outline block mt-1">أجور وفريق تشغيل</span>
           </div>
           <div className="w-12 h-12 rounded-xl bg-surface-container-high text-on-surface-variant flex items-center justify-center">
             <span className="material-symbols-outlined text-2xl">badge</span>
@@ -141,7 +169,7 @@ export const ExpensesView: React.FC = () => {
             <span className="font-headline-md font-extrabold text-on-surface block">
               {formatCurrency(shippingTotal)}
             </span>
-            <span className="font-label-sm text-tertiary block mt-1">420 بوليصة شحن</span>
+            <span className="font-label-sm text-tertiary block mt-1">مناديب وشركات شحن</span>
           </div>
           <div className="w-12 h-12 rounded-xl bg-surface-container-high text-on-surface-variant flex items-center justify-center">
             <span className="material-symbols-outlined text-2xl">local_shipping</span>
@@ -149,35 +177,151 @@ export const ExpensesView: React.FC = () => {
         </div>
       </div>
 
-      {/* Recurring Fixed Expenses Card */}
-      <div className="p-4 rounded-2xl bg-gradient-to-l from-surface-container-lowest/90 to-surface-container-low/90 shadow-sm border border-outline-variant/20 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-xl bg-tertiary-fixed text-tertiary flex items-center justify-center shrink-0">
-            <span className="material-symbols-outlined text-2xl">event_repeat</span>
+      {/* Automated Recurring Rules Section ("التزامات دورية مجدولة") */}
+      <div className="p-5 rounded-2xl bg-gradient-to-l from-surface-container-lowest/95 to-surface-container-low/90 shadow-sm border border-outline-variant/20 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-xl bg-tertiary-fixed text-tertiary flex items-center justify-center shrink-0">
+              <span className="material-symbols-outlined text-2xl">event_repeat</span>
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="font-headline-sm text-on-surface font-bold">التزامات دورية مجدولة</h3>
+                <span className="px-2.5 py-0.5 rounded-full bg-tertiary-fixed text-tertiary font-label-sm font-bold tabular-nums">
+                  {recurringRules.filter((r) => r.isActive).length} قواعد نشطة •{' '}
+                  {formatCurrency(activeRecurringMonthlyTotal)} / شهر
+                </span>
+              </div>
+              <p className="font-body-sm text-outline">
+                تعديل القيمة الأساسية هنا يطبّق على الدورات الشهرية القادمة فقط مع حفظ السجلات التاريخية السابقة كما هي.
+              </p>
+            </div>
           </div>
-          <div>
-            <h3 className="font-headline-sm text-on-surface font-bold">
-              المصروفات الدورية الثابتة (خصم مجدول تلقائياً)
-            </h3>
-            <p className="font-body-sm text-outline">
-              يوجد {recurringExpenses.length} التزامات ثابتة مجدولة شهرياً بإجمالي{' '}
-              <strong className="text-on-surface tabular-nums">
-                {formatCurrency(recurringExpenses.reduce((s, e) => s + e.amount, 0))}
-              </strong>
-            </p>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => runDueRecurringExpenses(true)}
+              className="h-10 px-4 rounded-xl bg-tertiary text-white font-label-sm font-bold shadow-sm hover:brightness-105 flex items-center gap-1.5"
+            >
+              <span className="material-symbols-outlined text-base">autorenew</span>
+              <span>توليد دورة الشهر القادم الآن</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setOnlyRecurring(!onlyRecurring)}
+              className={`h-10 px-4 rounded-xl font-label-sm font-bold transition-all ${
+                onlyRecurring
+                  ? 'bg-primary-container text-on-primary shadow-sm'
+                  : 'bg-surface-container-lowest text-on-surface hover:bg-surface-container border border-outline-variant/20'
+              }`}
+            >
+              {onlyRecurring ? 'عرض كل السندات' : 'فلترة الالتزامات الدورية'}
+            </button>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => setOnlyRecurring(!onlyRecurring)}
-          className={`h-10 px-4 rounded-xl font-label-md font-bold transition-all ${
-            onlyRecurring
-              ? 'bg-primary-container text-on-primary shadow-sm'
-              : 'bg-surface-container-lowest text-on-surface hover:bg-surface-container'
-          }`}
-        >
-          {onlyRecurring ? 'عرض كل المصروفات' : 'تصفية المصروفات الدورية فقط'}
-        </button>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 tabular-nums">
+          {recurringRules.map((rule) => {
+            const isEditing = editingRuleId === rule.id;
+            return (
+              <div
+                key={rule.id}
+                className={`p-4 rounded-xl bg-surface-container-lowest/90 border transition-all space-y-2.5 ${
+                  rule.isActive ? 'border-outline-variant/25' : 'border-outline-variant/15 opacity-65'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="font-label-md font-bold text-on-surface block">{rule.title}</span>
+                    <span className="text-xs text-outline">
+                      {CATEGORY_LABELS[rule.category].label} • {rule.beneficiary}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => toggleRecurringRule(rule.id)}
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${
+                      rule.isActive
+                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-surface-container text-outline'
+                    }`}
+                  >
+                    {rule.isActive ? 'مفعل' : 'متوقف'}
+                  </button>
+                </div>
+
+                {isEditing ? (
+                  <div className="p-2.5 rounded-lg bg-surface-container-low space-y-2">
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-[11px] text-outline block mb-0.5">القيمة الشهرية الجديدة (ج.م)</label>
+                        <input
+                          type="number"
+                          min={1}
+                          value={editAmount}
+                          onChange={(e) => setEditAmount(Math.max(1, Number(e.target.value) || 0))}
+                          className="w-full h-8 px-2 rounded-lg bg-surface-container-lowest font-mono font-bold text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[11px] text-outline block mb-0.5">يوم الخصم (1-28)</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={28}
+                          value={editDay}
+                          onChange={(e) => setEditDay(Math.max(1, Math.min(28, Number(e.target.value) || 1)))}
+                          className="w-full h-8 px-2 rounded-lg bg-surface-container-lowest font-mono font-bold text-xs"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setEditingRuleId(null)}
+                        className="px-2.5 py-1 rounded-lg bg-surface-container text-xs font-bold"
+                      >
+                        إلغاء
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => saveEditRule(rule.id)}
+                        className="px-3 py-1 rounded-lg bg-primary-container text-on-primary text-xs font-bold"
+                      >
+                        حفظ للقادم
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between pt-1 border-t border-outline-variant/15">
+                    <div>
+                      <span className="font-headline-sm font-extrabold text-primary block">
+                        {formatCurrency(rule.baseAmount)}
+                      </span>
+                      <span className="text-[11px] text-outline">
+                        يوم {rule.deductionDay} شهرياً • {rule.paymentSourceLabel}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => startEditRule(rule)}
+                      className="px-2.5 py-1.5 rounded-lg bg-surface-container hover:bg-primary-container hover:text-on-primary text-on-surface font-label-sm font-bold flex items-center gap-1 transition-colors"
+                    >
+                      <span className="material-symbols-outlined text-sm">edit</span>
+                      <span>تعديل القيمة</span>
+                    </button>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between text-[11px] text-outline">
+                  <span>ساري من: {rule.startDate}</span>
+                  <span>آخر ترحيل: {rule.lastGeneratedMonth || 'لم يُرحّل'}</span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {/* Filter Bar & Ledger */}
@@ -252,7 +396,7 @@ export const ExpensesView: React.FC = () => {
                   <td className="p-3.5 text-center">
                     {exp.isRecurring ? (
                       <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-label-sm font-bold">
-                        دوري شهرياً
+                        التزام دوري مجدول
                       </span>
                     ) : (
                       <span className="text-xs text-outline">مرة واحدة</span>

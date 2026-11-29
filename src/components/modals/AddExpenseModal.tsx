@@ -16,6 +16,7 @@ export const AddExpenseModal: React.FC = () => {
   const [attachmentName, setAttachmentName] = useState('invoice_ref_8992.pdf');
   const [isRecurring, setIsRecurring] = useState(true);
   const [recurringDay, setRecurringDay] = useState('1');
+  const [startDate, setStartDate] = useState<string>(getTodayIsoDate());
   const [notes, setNotes] = useState(
     'تم الانتهاء من فحص واستبدال فلاتر وشحن غاز الفريون لـ 6 وحدات تبريد بقسم التخزين المركزي.'
   );
@@ -31,11 +32,12 @@ export const AddExpenseModal: React.FC = () => {
       amount,
       date,
       paymentSourceId,
-      paymentSourceLabel: acc?.shortName ?? 'الخزينة الرئيسية',
+      paymentSourceLabel: acc?.shortName ?? 'كاش / الدرج النقدي',
       beneficiary: beneficiary.trim(),
       beneficiaryPhone,
       isRecurring,
       recurringDay,
+      startDate,
       attachmentName,
       notes,
     });
@@ -140,7 +142,7 @@ export const AddExpenseModal: React.FC = () => {
                   القيمة والمبلغ المستحق <span className="text-error">*</span>
                 </span>
                 <span className="text-xs px-2 py-0.5 rounded bg-primary-container/10 text-primary font-bold">
-                  شامل الضريبة إن وجدت
+                  {isRecurring ? `القيمة الشهرية الأساسية: ${formatCurrency(amount)}` : 'القيمة الصافية'}
                 </span>
               </label>
               <div className="relative flex items-center">
@@ -222,7 +224,7 @@ export const AddExpenseModal: React.FC = () => {
                 type="text"
                 value={beneficiaryPhone}
                 onChange={(e) => setBeneficiaryPhone(e.target.value)}
-                placeholder="رقم الهاتف أو المعرف الضريبي (اختياري)"
+                placeholder="رقم هاتف المستفيد (اختياري)"
                 className="w-full h-[38px] px-3.5 rounded-xl bg-surface-container-low/70 text-on-surface font-body-sm focus:outline-none"
               />
             </div>
@@ -291,24 +293,38 @@ export const AddExpenseModal: React.FC = () => {
             </div>
 
             {isRecurring && (
-              <div className="pt-2 border-t border-outline-variant/20 flex flex-wrap items-center justify-between gap-3 text-sm">
-                <div className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-outline text-base">schedule</span>
-                  <span className="text-on-surface-variant">موعد الخصم الدوري:</span>
+              <div className="pt-3 border-t border-outline-variant/20 grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+                <div className="flex flex-col gap-1">
+                  <label className="text-xs text-outline font-semibold">يوم الخصم الشهري</label>
                   <select
                     value={recurringDay}
                     onChange={(e) => setRecurringDay(e.target.value)}
-                    className="h-8 px-2.5 rounded-lg bg-surface-container-lowest text-on-surface font-label-sm shadow-sm"
+                    className="h-9 px-2.5 rounded-lg bg-surface-container-lowest text-on-surface font-label-sm shadow-sm"
                   >
-                    <option value="1">يوم 1 من كل شهر ميلادي</option>
-                    <option value="5">يوم 5 من كل شهر ميلادي</option>
-                    <option value="15">يوم 15 من كل شهر (منتصف الشهر)</option>
-                    <option value="last">اليوم الأخير من كل شهر</option>
+                    <option value="1">يوم 1 من كل شهر</option>
+                    <option value="5">يوم 5 من كل شهر</option>
+                    <option value="10">يوم 10 من كل شهر</option>
+                    <option value="15">يوم 15 من كل شهر</option>
+                    <option value="20">يوم 20 من كل شهر</option>
+                    <option value="25">يوم 25 من كل شهر</option>
+                    <option value="last">نهاية كل شهر (يوم 28)</option>
                   </select>
                 </div>
-                <span className="px-2.5 py-0.5 rounded bg-surface-container-lowest font-mono text-xs text-on-surface">
-                  31-12-2025 (نهاية السنة المالية)
-                </span>
+                <div className="flex flex-col gap-1">
+                  <label className="text-xs text-outline font-semibold">تاريخ سريان القاعدة</label>
+                  <input
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    className="h-9 px-2.5 rounded-lg bg-surface-container-lowest text-on-surface font-mono text-xs shadow-sm"
+                  />
+                </div>
+                <div className="flex flex-col justify-end">
+                  <div className="h-9 px-3 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-label-sm font-bold flex items-center justify-between">
+                    <span>القاعدة الشهرية:</span>
+                    <span className="tabular-nums">{formatCurrency(amount)}</span>
+                  </div>
+                </div>
               </div>
             )}
           </div>

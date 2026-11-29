@@ -6,10 +6,8 @@ export const TreasuryView: React.FC = () => {
   const {
     treasuryAccounts,
     transactions,
-    cheques,
     openModal,
     transferFunds,
-    collectCheque,
   } = useERP();
 
   const [accountFilter, setAccountFilter] = useState('all');
@@ -17,7 +15,7 @@ export const TreasuryView: React.FC = () => {
 
   // Inline Quick Transfer State
   const [quickFrom, setQuickFrom] = useState(treasuryAccounts[0]?.id ?? 'acc-cash');
-  const [quickTo, setQuickTo] = useState(treasuryAccounts[1]?.id ?? 'acc-cib');
+  const [quickTo, setQuickTo] = useState(treasuryAccounts[1]?.id ?? 'acc-instapay');
   const [quickAmount, setQuickAmount] = useState(10000);
 
   const totalLiquidity = treasuryAccounts.reduce((s, a) => s + a.balance, 0);
@@ -26,6 +24,9 @@ export const TreasuryView: React.FC = () => {
     .reduce((s, t) => s + t.amount, 0);
   const cashTodayOut = transactions
     .filter((t) => t.type === 'out')
+    .reduce((s, t) => s + t.amount, 0);
+  const transfersTotal = transactions
+    .filter((t) => t.type === 'transfer')
     .reduce((s, t) => s + t.amount, 0);
 
   const filteredTx = useMemo(() => {
@@ -59,7 +60,7 @@ export const TreasuryView: React.FC = () => {
         <div>
           <h1 className="font-headline-lg text-on-surface">حركة الخزينة والمدفوعات النقدية والبنكية</h1>
           <p className="font-body-md text-on-surface-variant">
-            مراقبة السيولة الإجمالية، حسابات البنوك، المحافظ الإلكترونية، وأوراق القبض والدفع (الشيكات)
+            مراقبة السيولة الإجمالية عبر القنوات الأربع المعتمدة: الكاش، إنستاباي، المحافظ الإلكترونية، والحساب البنكي
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -137,16 +138,16 @@ export const TreasuryView: React.FC = () => {
 
         <div className="p-4 rounded-2xl bg-tertiary-fixed/40 border border-tertiary/20 flex items-center justify-between">
           <div>
-            <span className="font-label-sm text-tertiary block">شيكات قيد التحصيل والاستحقاق</span>
+            <span className="font-label-sm text-tertiary block">إجمالي المناقلات الداخلية</span>
             <span className="font-headline-md font-extrabold text-tertiary">
-              {cheques.filter((c) => c.status !== 'محصل').length} شيكات معلقة
+              {formatCurrency(transfersTotal)}
             </span>
           </div>
-          <span className="material-symbols-outlined text-3xl text-tertiary">contract</span>
+          <span className="material-symbols-outlined text-3xl text-tertiary">sync_alt</span>
         </div>
       </div>
 
-      {/* Main Split: Ledger Table (8 cols) + Quick Transfer & Cheques (4 cols) */}
+      {/* Main Split: Ledger Table (8 cols) + Quick Transfer & Channel Distribution (4 cols) */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-gutter items-start">
         <div className="xl:col-span-8 rounded-2xl bg-surface-container-lowest/90 shadow-sm border border-outline-variant/20 overflow-hidden">
           <div className="p-4 border-b border-outline-variant/20 flex flex-wrap items-center justify-between gap-3">
@@ -230,7 +231,7 @@ export const TreasuryView: React.FC = () => {
           </div>
         </div>
 
-        {/* Right Side Cards: Quick Transfer + Pending Cheques */}
+        {/* Right Side Cards: Quick Transfer + Liquidity Distribution */}
         <div className="xl:col-span-4 space-y-gutter">
           <form
             onSubmit={handleQuickTransfer}
@@ -293,44 +294,37 @@ export const TreasuryView: React.FC = () => {
             </button>
           </form>
 
-          {/* Pending Cheques Card */}
+          {/* Liquidity Distribution Summary Card */}
           <div className="p-5 rounded-2xl bg-surface-container-lowest/90 shadow-sm border border-outline-variant/20 space-y-3">
-            <h3 className="font-headline-sm text-on-surface font-bold">الشيكات وأوراق القبض/الدفع</h3>
-            <div className="space-y-2.5">
-              {cheques.map((chq) => (
-                <div key={chq.id} className="p-3 rounded-xl bg-surface-container-low/70 space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono font-bold text-xs text-tertiary">{chq.number}</span>
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                        chq.status === 'محصل'
-                          ? 'bg-emerald-500/15 text-emerald-700'
-                          : chq.status === 'مستحق قريباً'
-                          ? 'bg-amber-500/15 text-amber-800'
-                          : 'bg-surface-container text-on-surface-variant'
-                      }`}
-                    >
-                      {chq.status}
-                    </span>
+            <div className="flex items-center justify-between">
+              <h3 className="font-headline-sm text-on-surface font-bold">توزيع السيولة المعتمدة</h3>
+              <span className="text-xs text-outline font-semibold">ج.م (EGP)</span>
+            </div>
+            <div className="space-y-3">
+              {treasuryAccounts.map((acc) => {
+                const pct = totalLiquidity > 0 ? Math.round((acc.balance / totalLiquidity) * 100) : 0;
+                return (
+                  <div key={acc.id} className="p-3 rounded-xl bg-surface-container-low/70 space-y-1.5 tabular-nums">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-label-md font-bold text-on-surface flex items-center gap-1.5">
+                        <span className="material-symbols-outlined text-base text-tertiary">{acc.icon}</span>
+                        {acc.shortName}
+                      </span>
+                      <span className="font-extrabold text-primary">{formatCurrency(acc.balance)}</span>
+                    </div>
+                    <div className="w-full h-1.5 rounded-full bg-surface-container-high overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-l from-primary-container to-tertiary"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] text-outline">
+                      <span className="font-mono">{acc.accountNumber}</span>
+                      <span className="font-bold">{pct}% من السيولة</span>
+                    </div>
                   </div>
-                  <p className="font-label-md font-bold text-on-surface">{chq.partyName}</p>
-                  <div className="flex items-center justify-between text-xs tabular-nums">
-                    <span className="text-outline">
-                      {chq.bank} • {chq.dueDate}
-                    </span>
-                    <span className="font-extrabold text-primary">{formatCurrency(chq.amount)}</span>
-                  </div>
-                  {chq.status !== 'محصل' && (
-                    <button
-                      type="button"
-                      onClick={() => collectCheque(chq.id)}
-                      className="w-full mt-1 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-600 hover:text-white text-emerald-700 dark:text-emerald-300 font-label-sm font-bold transition-colors"
-                    >
-                      {chq.type === 'receivable' ? 'تأكيد تحصيل الشيك للبنك' : 'تأكيد صرف الشيك من البنك'}
-                    </button>
-                  )}
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>

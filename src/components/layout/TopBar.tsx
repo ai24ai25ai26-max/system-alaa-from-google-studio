@@ -221,7 +221,7 @@ export const TopBar: React.FC<{ onOpenMobileNav: () => void }> = ({ onOpenMobile
                 className="w-full flex items-center gap-2 px-3 py-2 rounded-xl hover:bg-surface-container text-on-surface font-label-md text-right"
               >
                 <span className="material-symbols-outlined text-lg text-outline">settings</span>
-                <span>إعدادات الشركة والضرائب</span>
+                <span>إعدادات النشاط التجاري</span>
               </button>
               <button
                 type="button"
