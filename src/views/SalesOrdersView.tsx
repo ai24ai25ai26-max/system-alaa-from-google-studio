@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useERP } from '../context/ERPContext';
 import { OrderStatus } from '../types/erp';
-import { downloadCsv, formatCurrency } from '../utils/format';
+import { downloadCsv, formatCurrency, getOrderPaidAmount, getOrderRemainingDebt } from '../utils/format';
 
 export const SalesOrdersView: React.FC = () => {
   const { orders, openModal, updateOrderStatus, showToast, setActivePath } = useERP();
@@ -21,6 +21,8 @@ export const SalesOrdersView: React.FC = () => {
         !o.orderNumber.toLowerCase().includes(q) &&
         !o.customerName.toLowerCase().includes(q) &&
         !o.customerPhone.includes(q) &&
+        !(o.customerInfo?.governorate || '').toLowerCase().includes(q) &&
+        !(o.customerInfo?.address || '').toLowerCase().includes(q) &&
         !(o.trackingNumber || '').toLowerCase().includes(q)
       ) {
         return false;
@@ -35,9 +37,7 @@ export const SalesOrdersView: React.FC = () => {
   );
   const completedCount = orders.filter((o) => o.status === 'مكتمل' || o.status === 'مستلم').length;
   const shippingCount = orders.filter((o) => o.status === 'قيد الشحن').length;
-  const deferredTotal = orders
-    .filter((o) => o.status === 'آجل' || o.status === 'قيد الشحن')
-    .reduce((s, o) => s + Math.max(0, o.total - (o.depositAmount ?? 0)), 0);
+  const deferredTotal = orders.reduce((s, o) => s + getOrderRemainingDebt(o), 0);
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -238,8 +238,18 @@ export const SalesOrdersView: React.FC = () => {
                     </span>
                   </td>
                   <td className="p-3.5">
-                    <span className="font-label-md font-bold text-on-surface block">{ord.customerName}</span>
-                    <span className="font-mono text-xs text-outline">{ord.customerPhone}</span>
+                    <span className="font-label-md font-bold text-on-surface block">
+                      {ord.customerInfo?.name || ord.customerName}
+                    </span>
+                    <span className="font-mono text-xs text-outline block">
+                      {ord.customerInfo?.phone || ord.customerPhone}
+                    </span>
+                    {ord.customerInfo?.governorate && (
+                      <span className="text-[11px] text-on-surface-variant block">
+                        {ord.customerInfo.governorate}
+                        {ord.customerInfo.address ? ` — ${ord.customerInfo.address}` : ''}
+                      </span>
+                    )}
                   </td>
                   <td className="p-3.5 text-xs">
                     {ord.shippingCompany && ord.shippingCompany !== 'بدون شحن' ? (
@@ -248,14 +258,19 @@ export const SalesOrdersView: React.FC = () => {
                         <span className="font-mono text-[11px] text-outline block">
                           {ord.trackingNumber || 'بدون بوليصة'}
                         </span>
-                        {(ord.depositAmount ?? 0) > 0 && (
-                          <span className="text-[11px] text-emerald-600 font-semibold">
-                            عربون: {formatCurrency(ord.depositAmount ?? 0)}
+                        {getOrderPaidAmount(ord) > 0 && getOrderRemainingDebt(ord) > 0 && (
+                          <span className="text-[11px] text-emerald-600 font-semibold block">
+                            مدفوع: {formatCurrency(getOrderPaidAmount(ord))} • COD: {formatCurrency(getOrderRemainingDebt(ord))}
                           </span>
                         )}
                       </div>
                     ) : (
                       <span className="text-outline">استلام مباشر</span>
+                    )}
+                    {(ord.extraExpenses ?? 0) > 0 && (
+                      <span className="text-[11px] text-amber-700 dark:text-amber-300 block">
+                        تغليف/إضافات: {formatCurrency(ord.extraExpenses ?? 0)}
+                      </span>
                     )}
                   </td>
                   <td className="p-3.5 text-xs text-outline">

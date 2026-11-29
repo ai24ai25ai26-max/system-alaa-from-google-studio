@@ -149,6 +149,7 @@ export const INITIAL_SUPPLIERS: Supplier[] = [
     paymentTerms: 'آجل 30 يوم',
     lastSupplyDate: '2025-05-12',
     status: 'نشط',
+    governorate: 'الشرقية',
     address: 'المنطقة الصناعية الثالثة - العاشر من رمضان',
   },
   {
@@ -164,6 +165,7 @@ export const INITIAL_SUPPLIERS: Supplier[] = [
     paymentTerms: 'نقدي / آجل 15 يوم',
     lastSupplyDate: '2025-05-14',
     status: 'نشط',
+    governorate: 'القليوبية',
     address: 'طريق مصر الإسماعيلية الصحراوي',
   },
   {
@@ -179,6 +181,7 @@ export const INITIAL_SUPPLIERS: Supplier[] = [
     paymentTerms: 'تحويل بنكي آجل 45 يوم',
     lastSupplyDate: '2025-05-10',
     status: 'نشط',
+    governorate: 'القاهرة',
     address: 'مدينة نصر - المنطقة الحرة',
   },
   {
@@ -194,6 +197,7 @@ export const INITIAL_SUPPLIERS: Supplier[] = [
     paymentTerms: 'دفع عند الاستلام',
     lastSupplyDate: '2025-05-08',
     status: 'مراجعة',
+    governorate: 'القاهرة',
     address: 'وسط البلد - القاهرة',
   },
 ];
@@ -425,6 +429,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     creditLimit: 50000,
     totalPurchases: 245600,
     lastOrderDate: '2025-05-14',
+    governorate: 'القاهرة',
     address: 'التجمع الخامس - القاهرة الجديدة',
     avatar:
       'https://lh3.googleusercontent.com/aida-public/AB6AXuAn158_Fn6sBg4DZTpPljcrP9pTX1RKhDFOMDVwob7fExSXXjfN8_UaTGJ3cz20mIinWxdhCtYj5LWwLBA842yovn6RABT6i2uTFXQCDt_3h9fkJ-Kw-msPTN2wBLk5m2q7iCTaebuVAD5Uxr3qKQBEs73KGVlV8cc6vNMcYm0iYola3WZekVw6WFPZSKH56R_c8hzqHa9Wm8LsWi3Wq986gD3ewO6OlLRddxD1a3w',
@@ -442,6 +447,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     creditLimit: 75000,
     totalPurchases: 412000,
     lastOrderDate: '2025-05-13',
+    governorate: 'القاهرة',
     address: 'مدينة نصر - شارع عباس العقاد',
     notes: 'توريد شهري منتظم بموجب فواتير مبيعات معتمدة',
   },
@@ -457,6 +463,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     creditLimit: 30000,
     totalPurchases: 128900,
     lastOrderDate: '2025-05-14',
+    governorate: 'الجيزة',
     address: 'المهندسين - الجيزة',
     notes: 'يسدد فورياً عبر إنستاباي',
   },
@@ -471,6 +478,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     creditLimit: 10000,
     totalPurchases: 46800,
     lastOrderDate: '2025-05-11',
+    governorate: 'القاهرة',
     address: 'المعادي - القاهرة',
   },
   {
@@ -485,6 +493,7 @@ export const INITIAL_CUSTOMERS: Customer[] = [
     creditLimit: 120000,
     totalPurchases: 590300,
     lastOrderDate: '2025-05-12',
+    governorate: 'القاهرة',
     address: 'الزمالك - القاهرة',
   },
 ];
@@ -498,6 +507,12 @@ export const INITIAL_ORDERS: Order[] = [
     customerId: 'cust-1',
     customerName: 'م. حسام الدين عبد الرحمن',
     customerPhone: '01098443322',
+    customerInfo: {
+      name: 'م. حسام الدين عبد الرحمن',
+      phone: '01098443322',
+      governorate: 'القاهرة',
+      address: 'التجمع الخامس - القاهرة الجديدة',
+    },
     items: [
       { productId: 'prd-1', sku: 'PRD-1029', name: 'سماعات أبل اللاسلكية برو 2', unitPrice: 4850, qty: 2 },
       { productId: 'prd-6', sku: 'PRD-5211', name: 'شاحن فائق السرعة GaN 65W', unitPrice: 690, qty: 2 },
@@ -511,6 +526,8 @@ export const INITIAL_ORDERS: Order[] = [
     shippingCompany: 'بدون شحن',
     shippingCost: 0,
     shippingPayer: 'customer',
+    extraExpenses: 0,
+    extraExpensesPayer: 'customer',
     depositAmount: 0,
     notes: 'تسليم فوري من الفرع الرئيسي',
   },
@@ -522,6 +539,12 @@ export const INITIAL_ORDERS: Order[] = [
     customerId: 'cust-2',
     customerName: 'مؤسسة الأفق للتجارة والتوزيع',
     customerPhone: '01144559988',
+    customerInfo: {
+      name: 'مؤسسة الأفق للتجارة والتوزيع',
+      phone: '01144559988',
+      governorate: 'القاهرة',
+      address: 'مدينة نصر - شارع عباس العقاد',
+    },
     items: [
       { productId: 'prd-2', sku: 'PRD-8821', name: 'ساعة يد كلاسيك فاخرة - جلد جملي', unitPrice: 2450, qty: 4 },
       { productId: 'prd-3', sku: 'PRD-4402', name: 'عطر العود الملكي المعتّق 100 مل', unitPrice: 1350, qty: 3 },
@@ -536,6 +559,8 @@ export const INITIAL_ORDERS: Order[] = [
     trackingNumber: 'BST-7729104',
     shippingCost: 85,
     shippingPayer: 'customer',
+    extraExpenses: 0,
+    extraExpensesPayer: 'customer',
     depositAmount: 1000,
     notes: 'استحقاق المتبقي عند التسليم عبر بوسطة',
   },
@@ -547,6 +572,12 @@ export const INITIAL_ORDERS: Order[] = [
     customerId: 'cust-3',
     customerName: 'د. كريم محمود الشناوي',
     customerPhone: '01022338899',
+    customerInfo: {
+      name: 'د. كريم محمود الشناوي',
+      phone: '01022338899',
+      governorate: 'الجيزة',
+      address: 'المهندسين - الجيزة',
+    },
     items: [
       { productId: 'prd-4', sku: 'PRD-9912', name: 'قميص قطن إيطالي أزرق سماوي', unitPrice: 890, qty: 3 },
       { productId: 'prd-5', sku: 'PRD-3180', name: 'كوب حراري ذكي بحساس حرارة', unitPrice: 420, qty: 2 },
@@ -561,6 +592,8 @@ export const INITIAL_ORDERS: Order[] = [
     trackingNumber: 'DRV-4012',
     shippingCost: 60,
     shippingPayer: 'merchant',
+    extraExpenses: 0,
+    extraExpensesPayer: 'merchant',
     depositAmount: 0,
   },
   {
@@ -571,13 +604,19 @@ export const INITIAL_ORDERS: Order[] = [
     customerId: 'cust-5',
     customerName: 'شركة الأمل للتجهيزات الفندقية',
     customerPhone: '01288776655',
+    customerInfo: {
+      name: 'شركة الأمل للتجهيزات الفندقية',
+      phone: '01288776655',
+      governorate: 'القاهرة',
+      address: 'الزمالك - القاهرة',
+    },
     items: [
       { productId: 'prd-7', sku: 'SKU-89210', name: 'زيت زيتون بكر ممتاز 1 لتر', unitPrice: 235, qty: 20 },
       { productId: 'prd-8', sku: 'SKU-33104', name: 'بن برازيلي محمص فاخر 500 جم', unitPrice: 310, qty: 15 },
     ],
     subtotal: 9350,
     discount: 350,
-    total: 9120,
+    total: 9170,
     paymentMethod: 'تحويل بنكي',
     status: 'قيد التجهيز',
     source: 'مبيعات',
@@ -585,8 +624,10 @@ export const INITIAL_ORDERS: Order[] = [
     trackingNumber: 'OTO-55821',
     shippingCost: 120,
     shippingPayer: 'customer',
+    extraExpenses: 50,
+    extraExpensesPayer: 'customer',
     depositAmount: 2000,
-    notes: 'تجهيز شحنة الفندق قبل الغد 10 صباحاً',
+    notes: 'تجهيز وتغليف خاص لشحنة الفندق قبل الغد 10 صباحاً',
   },
   {
     id: 'ord-5',
@@ -596,6 +637,12 @@ export const INITIAL_ORDERS: Order[] = [
     customerId: 'cust-4',
     customerName: 'سارة عبد العزيز المنصور',
     customerPhone: '01029384750',
+    customerInfo: {
+      name: 'سارة عبد العزيز المنصور',
+      phone: '01029384750',
+      governorate: 'القاهرة',
+      address: 'المعادي - القاهرة',
+    },
     items: [
       { productId: 'prd-3', sku: 'PRD-4402', name: 'عطر العود الملكي المعتّق 100 مل', unitPrice: 1350, qty: 1 },
       { productId: 'prd-5', sku: 'PRD-3180', name: 'كوب حراري ذكي بحساس حرارة', unitPrice: 420, qty: 1 },
@@ -609,6 +656,8 @@ export const INITIAL_ORDERS: Order[] = [
     shippingCompany: 'بدون شحن',
     shippingCost: 0,
     shippingPayer: 'customer',
+    extraExpenses: 0,
+    extraExpensesPayer: 'customer',
     depositAmount: 0,
   },
 ];

@@ -1,3 +1,5 @@
+import { Order } from '../types/erp';
+
 export function formatCurrency(value: number, showDecimals = false): string {
   const num = Number.isFinite(value) ? value : 0;
   return (
@@ -47,6 +49,28 @@ export function getTodayIsoDate(): string {
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+export function getOrderPaidAmount(ord: Order): number {
+  if (ord.status === 'ملغي' || ord.status === 'مرتجع شحن') return ord.total;
+  if (ord.paidAmount !== undefined) {
+    return Math.min(ord.total, Math.max(0, ord.paidAmount));
+  }
+  const deposit = ord.depositAmount ?? 0;
+  if (
+    ord.paymentMethod === 'آجل' ||
+    ord.status === 'آجل' ||
+    ord.status === 'قيد الشحن' ||
+    (deposit > 0 && deposit < ord.total && ord.status !== 'مكتمل' && ord.status !== 'مستلم')
+  ) {
+    return Math.min(ord.total, Math.max(0, deposit));
+  }
+  return ord.total;
+}
+
+export function getOrderRemainingDebt(ord: Order): number {
+  if (ord.status === 'ملغي' || ord.status === 'مرتجع شحن') return 0;
+  return Math.max(0, ord.total - getOrderPaidAmount(ord));
 }
 
 export function getCurrentTimeAr(): string {

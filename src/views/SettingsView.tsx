@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useERP } from '../context/ERPContext';
 import { ROLE_PRESETS } from '../data/seedData';
 import { RoleId } from '../types/erp';
+import { parseAndNormalizeBackup, ParsedBackupResult } from '../utils/backupJson';
 
 type SettingsTab = 'users' | 'rbac' | 'company' | 'backups' | 'notifications';
 
@@ -9,16 +10,27 @@ export const SettingsView: React.FC<{ initialTab?: SettingsTab }> = ({ initialTa
   const {
     users,
     settings,
+    orders,
+    customers,
+    products,
+    suppliers,
+    expenses,
     openModal,
     toggleUserStatus,
     updateSettings,
     resetDemoData,
+    exportJsonBackup,
+    importJsonBackup,
     showToast,
   } = useERP();
 
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [inspectRole, setInspectRole] = useState<RoleId>('cashier');
   const [formSettings, setFormSettings] = useState(settings);
+  const [pendingBackupText, setPendingBackupText] = useState<string>('');
+  const [pendingBackupFileName, setPendingBackupFileName] = useState<string>('');
+  const [pendingBackupPreview, setPendingBackupPreview] = useState<ParsedBackupResult | null>(null);
+  const [importError, setImportError] = useState<string>('');
 
   useEffect(() => {
     setTab(initialTab);
@@ -99,7 +111,7 @@ export const SettingsView: React.FC<{ initialTab?: SettingsTab }> = ({ initialTa
           { id: 'users', label: 'فريق العمل والمستخدمون', icon: 'manage_accounts' },
           { id: 'rbac', label: 'مصفوفة الصلاحيات (RBAC)', icon: 'admin_panel_settings' },
           { id: 'company', label: 'بيانات المنشأة والعملة', icon: 'business' },
-          { id: 'backups', label: 'النسخ الاحتياطي السحابي', icon: 'cloud_done' },
+          { id: 'backups', label: 'النسخ الاحتياطي واستيراد JSON', icon: 'cloud_done' },
           { id: 'notifications', label: 'إشعارات واتساب والتقارير', icon: 'notifications_active' },
         ].map((t) => (
           <button
@@ -313,33 +325,211 @@ export const SettingsView: React.FC<{ initialTab?: SettingsTab }> = ({ initialTa
         </form>
       )}
 
-      {/* TAB 4: Cloud Backups */}
+      {/* TAB 4: JSON Backups & Smart Legacy Importer */}
       {tab === 'backups' && (
-        <div className="p-6 rounded-2xl bg-surface-container-lowest/90 shadow-sm border border-outline-variant/20 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h2 className="font-headline-sm text-on-surface font-bold">النسخ الاحتياطي السحابي المشفّر</h2>
-              <p className="font-body-sm text-outline">حفظ تلقائي يومي لقاعدة الفواتير والخزينة والمخزون</p>
+        <div className="space-y-4">
+          <div className="p-6 rounded-2xl bg-surface-container-lowest/90 shadow-sm border border-outline-variant/20 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="font-headline-sm text-on-surface font-bold">
+                  تصدير نسخة احتياطية كاملة (JSON Backup)
+                </h2>
+                <p className="font-body-sm text-outline">
+                  تنزيل قاعدة البيانات الكاملة بصيغة <span className="font-mono">aladdin-erp v2.0</span> شاملة الأصناف، الطلبات، العملاء، الموردين، المصروفات، والخزينة
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={exportJsonBackup}
+                className="h-[42px] px-5 rounded-xl bg-primary-container text-on-primary font-label-md font-bold shadow-md flex items-center gap-2 hover:brightness-105"
+              >
+                <span className="material-symbols-outlined text-lg">download</span>
+                <span>تصدير نسخة احتياطية (JSON)</span>
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => showToast('تم إنشاء نسخة احتياطية فورية', 'حجم النسخة: 4.8 MB — مشفرة AES-256')}
-              className="h-[42px] px-5 rounded-xl bg-primary-container text-on-primary font-label-md font-bold shadow-md"
-            >
-              إنشاء نسخة احتياطية الآن
-            </button>
+
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 tabular-nums text-xs">
+              <div className="p-3 rounded-xl bg-surface-container-low">
+                <span className="text-outline block">الأصناف</span>
+                <span className="font-bold text-on-surface text-sm">{products.length} منتج</span>
+              </div>
+              <div className="p-3 rounded-xl bg-surface-container-low">
+                <span className="text-outline block">الطلبات والفواتير</span>
+                <span className="font-bold text-on-surface text-sm">{orders.length} طلب</span>
+              </div>
+              <div className="p-3 rounded-xl bg-surface-container-low">
+                <span className="text-outline block">العملاء</span>
+                <span className="font-bold text-on-surface text-sm">{customers.length} عميل</span>
+              </div>
+              <div className="p-3 rounded-xl bg-surface-container-low">
+                <span className="text-outline block">الموردون</span>
+                <span className="font-bold text-on-surface text-sm">{suppliers.length} مورد</span>
+              </div>
+              <div className="p-3 rounded-xl bg-surface-container-low">
+                <span className="text-outline block">المصروفات</span>
+                <span className="font-bold text-on-surface text-sm">{expenses.length} قيد</span>
+              </div>
+            </div>
+
+            <label className="p-4 rounded-xl bg-surface-container-low flex items-center justify-between cursor-pointer">
+              <span className="font-label-md font-bold text-on-surface">
+                تفعيل النسخ الاحتياطي التلقائي يومياً الساعة {settings.backupTime}
+              </span>
+              <input
+                type="checkbox"
+                checked={settings.autoDailyBackup}
+                onChange={(e) => updateSettings({ autoDailyBackup: e.target.checked })}
+                className="w-5 h-5 accent-primary-container"
+              />
+            </label>
           </div>
-          <label className="p-4 rounded-xl bg-surface-container-low flex items-center justify-between cursor-pointer">
-            <span className="font-label-md font-bold text-on-surface">
-              تفعيل النسخ الاحتياطي التلقائي يومياً الساعة {settings.backupTime}
-            </span>
-            <input
-              type="checkbox"
-              checked={settings.autoDailyBackup}
-              onChange={(e) => updateSettings({ autoDailyBackup: e.target.checked })}
-              className="w-5 h-5 accent-primary-container"
-            />
-          </label>
+
+          <div className="p-6 rounded-2xl bg-surface-container-lowest/90 shadow-sm border border-outline-variant/20 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-headline-sm text-on-surface font-bold">
+                  استيراد ذكي للنسخ الاحتياطية وملفات النظام القديم (Smart JSON Importer)
+                </h2>
+                <p className="font-body-sm text-outline">
+                  يدعم استيراد ملفات <span className="font-mono">aladdin_backup_*.json</span> وملفات النظام القديم تلقائياً وتحويل <span className="font-mono">cart/items</span> وبيانات العملاء بأمان
+                </p>
+              </div>
+              <label className="h-[42px] px-5 rounded-xl bg-tertiary-fixed hover:bg-tertiary hover:text-white text-tertiary font-label-md font-bold flex items-center gap-2 cursor-pointer transition-colors">
+                <span className="material-symbols-outlined text-lg">upload_file</span>
+                <span>اختيار ملف JSON للاستيراد</span>
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  className="sr-only"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    setImportError('');
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      try {
+                        const text = String(reader.result ?? '');
+                        const preview = parseAndNormalizeBackup(text, settings);
+                        setPendingBackupText(text);
+                        setPendingBackupFileName(file.name);
+                        setPendingBackupPreview(preview);
+                      } catch (err) {
+                        setPendingBackupText('');
+                        setPendingBackupPreview(null);
+                        setImportError(
+                          err instanceof Error ? err.message : 'تعذر قراءة ملف JSON — تأكد من سلامة التنسيق'
+                        );
+                        showToast('فشل قراءة ملف النسخة الاحتياطية', 'تأكد من اختيار ملف JSON صالح', 'error');
+                      }
+                    };
+                    reader.readAsText(file, 'utf-8');
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+            </div>
+
+            {importError && (
+              <div className="p-3.5 rounded-xl bg-error-container/60 text-error font-label-md">
+                {importError}
+              </div>
+            )}
+
+            {pendingBackupPreview && (
+              <div className="p-4 rounded-xl bg-surface-container-low/80 border border-outline-variant/25 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="material-symbols-outlined text-emerald-600">task_alt</span>
+                    <span className="font-label-lg font-bold text-on-surface">
+                      جاهز للاستيراد: {pendingBackupFileName}
+                    </span>
+                  </div>
+                  <span
+                    className={`px-3 py-1 rounded-full font-label-sm font-bold ${
+                      pendingBackupPreview.detectedFormat === 'v2'
+                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                    }`}
+                  >
+                    {pendingBackupPreview.detectedFormat === 'v2'
+                      ? 'تنسيق Aladdin ERP v2.0'
+                      : 'ملف نظام قديم (تمت المواءمة تلقائياً)'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs tabular-nums">
+                  <div className="p-2.5 rounded-lg bg-surface-container-lowest">
+                    <span className="text-outline block">المنتجات</span>
+                    <span className="font-bold text-primary text-sm">
+                      {pendingBackupPreview.summary.productsCount} منتج
+                    </span>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-surface-container-lowest">
+                    <span className="text-outline block">الطلبات</span>
+                    <span className="font-bold text-primary text-sm">
+                      {pendingBackupPreview.summary.ordersCount} طلب
+                    </span>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-surface-container-lowest">
+                    <span className="text-outline block">العملاء</span>
+                    <span className="font-bold text-primary text-sm">
+                      {pendingBackupPreview.summary.customersCount} عميل
+                    </span>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-surface-container-lowest">
+                    <span className="text-outline block">الموردون</span>
+                    <span className="font-bold text-primary text-sm">
+                      {pendingBackupPreview.summary.suppliersCount} مورد
+                    </span>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-surface-container-lowest">
+                    <span className="text-outline block">المصروفات</span>
+                    <span className="font-bold text-primary text-sm">
+                      {pendingBackupPreview.summary.expensesCount} قيد
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPendingBackupPreview(null);
+                      setPendingBackupText('');
+                      setPendingBackupFileName('');
+                    }}
+                    className="h-10 px-4 rounded-xl bg-surface-container text-on-surface font-label-sm font-bold"
+                  >
+                    إلغاء
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      importJsonBackup(pendingBackupText, 'merge');
+                      setPendingBackupPreview(null);
+                      setPendingBackupText('');
+                      setPendingBackupFileName('');
+                    }}
+                    className="h-10 px-4 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-sm font-bold"
+                  >
+                    دمج مع البيانات الحالية
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      importJsonBackup(pendingBackupText, 'replace');
+                      setPendingBackupPreview(null);
+                      setPendingBackupText('');
+                      setPendingBackupFileName('');
+                    }}
+                    className="h-10 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-label-sm font-bold shadow-sm"
+                  >
+                    استيراد واستبدال قاعدة البيانات
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       )}
 

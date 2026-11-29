@@ -8,18 +8,28 @@ import {
   ShippingCompany,
   ShippingPayer,
 } from '../../types/erp';
-import { formatCurrency } from '../../utils/format';
+import { formatCurrency, getOrderPaidAmount, getOrderRemainingDebt } from '../../utils/format';
+import { EGYPTIAN_GOVERNORATES, isValidEgyptPhone, normalizeEgyptPhone } from '../../utils/egypt';
 
 export const OrderModal: React.FC = () => {
   const { modal, closeModal, customers, products, createOrder } = useERP();
 
+  const [customerMode, setCustomerMode] = useState<'registered' | 'manual'>('registered');
   const [customerId, setCustomerId] = useState<string>(customers[0]?.id ?? 'walkin');
+  const [manualName, setManualName] = useState<string>('');
+  const [manualPhone, setManualPhone] = useState<string>('');
+  const [manualGovernorate, setManualGovernorate] = useState<string>('القاهرة');
+  const [manualAddress, setManualAddress] = useState<string>('');
+  const [saveAsNewCustomer, setSaveAsNewCustomer] = useState<boolean>(true);
+
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('كاش');
   const [discount, setDiscount] = useState<number>(0);
   const [shippingCompany, setShippingCompany] = useState<ShippingCompany>('بدون شحن');
   const [trackingNumber, setTrackingNumber] = useState<string>('');
   const [shippingCost, setShippingCost] = useState<number>(0);
   const [shippingPayer, setShippingPayer] = useState<ShippingPayer>('customer');
+  const [extraExpenses, setExtraExpenses] = useState<number>(0);
+  const [extraExpensesPayer, setExtraExpensesPayer] = useState<ShippingPayer>('customer');
   const [depositAmount, setDepositAmount] = useState<number>(0);
   const [status, setStatus] = useState<OrderStatus>('مكتمل');
   const [notes, setNotes] = useState<string>('');
@@ -36,9 +46,16 @@ export const OrderModal: React.FC = () => {
   const subtotal = items.reduce((sum, it) => sum + it.unitPrice * it.qty, 0);
   const effectiveShipping = shippingCompany === 'بدون شحن' ? 0 : shippingCost;
   const shippingAddedToCustomer = shippingPayer === 'customer' ? effectiveShipping : 0;
-  const total = Math.max(0, subtotal - discount + shippingAddedToCustomer);
+  const extraAddedToCustomer = extraExpensesPayer === 'customer' ? extraExpenses : 0;
+  const total = Math.max(0, subtotal - discount + shippingAddedToCustomer + extraAddedToCustomer);
   const appliedDeposit = Math.min(total, Math.max(0, depositAmount));
-  const remainingCod = Math.max(0, total - appliedDeposit);
+  const isDeferredOrShipping =
+    paymentMethod === 'آجل' || status === 'آجل' || status === 'قيد الشحن';
+  const paidNowDisplay = isDeferredOrShipping ? appliedDeposit : total;
+  const remainingCod = Math.max(0, total - paidNowDisplay);
+
+  const normalizedPhone = normalizeEgyptPhone(manualPhone);
+  const phoneInvalid = manualPhone.trim().length > 0 && !isValidEgyptPhone(manualPhone);
 
   const handleShippingCompanyChange = (val: ShippingCompany) => {
     setShippingCompany(val);
@@ -71,8 +88,33 @@ export const OrderModal: React.FC = () => {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (items.length === 0) return;
+    if (customerMode === 'manual' && !manualName.trim()) return;
+
+    const selectedCust = customers.find((c) => c.id === customerId);
+    const customerInfo =
+      customerMode === 'manual'
+        ? {
+            name: manualName.trim(),
+            phone: normalizedPhone || manualPhone.trim() || '—',
+            governorate: manualGovernorate,
+            address: manualAddress.trim() || manualGovernorate,
+          }
+        : selectedCust
+        ? {
+            name: selectedCust.name,
+            phone: selectedCust.phone,
+            governorate: selectedCust.governorate,
+            address: selectedCust.address,
+          }
+        : {
+            name: 'عميل نقدي عام (Walk-in)',
+            phone: '—',
+          };
+
     createOrder({
-      customerId,
+      customerId: customerMode === 'manual' ? 'manual' : customerId,
+      customerInfo,
+      saveAsNewCustomer: customerMode === 'manual' ? saveAsNewCustomer : false,
       items,
       discount,
       paymentMethod,
@@ -82,6 +124,8 @@ export const OrderModal: React.FC = () => {
       trackingNumber: shippingCompany === 'بدون شحن' ? undefined : trackingNumber.trim() || undefined,
       shippingCost: effectiveShipping,
       shippingPayer,
+      extraExpenses,
+      extraExpensesPayer,
       depositAmount: appliedDeposit,
       notes,
     });
@@ -91,7 +135,7 @@ export const OrderModal: React.FC = () => {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-inverse-surface/40 backdrop-blur-xl overflow-y-auto">
       <div className="fixed inset-0" onClick={closeModal} />
-      <div className="relative w-full max-w-3xl rounded-2xl bg-surface-container-lowest/95 backdrop-blur-2xl shadow-2xl border border-outline-variant/30 overflow-hidden my-auto">
+      <div className="relative w-full max-w-4xl rounded-2xl bg-surface-container-lowest/95 backdrop-blur-2xl shadow-2xl border border-outline-variant/30 overflow-hidden my-auto">
         <div className="px-6 py-4 bg-surface-container-low/70 border-b border-outline-variant/20 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-primary-container text-on-primary flex items-center justify-center shadow-md">
@@ -99,7 +143,9 @@ export const OrderModal: React.FC = () => {
             </div>
             <div>
               <h2 className="font-headline-sm text-on-surface font-bold">إنشاء طلب وفاتورة مبيعات جديدة</h2>
-              <p className="font-body-sm text-outline">أسعار صافية بدون ضرائب — خصم المخزون وترحيل الشحن والعربون تلقائياً</p>
+              <p className="font-body-sm text-outline">
+                إدخال بيانات العميل مباشرة أو اختيار عميل مسجل — خصم المخزون وترحيل الشحن والتغليف تلقائياً
+              </p>
             </div>
           </div>
           <button
@@ -111,58 +157,201 @@ export const OrderModal: React.FC = () => {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-5 max-h-[82vh] overflow-y-auto">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="flex flex-col gap-1.5">
-              <label className="font-label-md text-on-surface font-semibold">العميل</label>
-              <select
-                value={customerId}
-                onChange={(e) => setCustomerId(e.target.value)}
-                className="h-[42px] px-3 rounded-xl bg-surface-container-low text-on-surface font-body-md focus:outline-none focus:ring-2 focus:ring-primary-container/40"
-              >
-                <option value="walkin">عميل نقدي عام (Walk-in)</option>
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({c.type})
-                  </option>
-                ))}
-              </select>
+        <form onSubmit={handleSubmit} className="p-6 space-y-5 max-h-[84vh] overflow-y-auto">
+          {/* Customer Quick Mode Toggle */}
+          <div className="p-4 rounded-xl bg-surface-container-low/70 border border-outline-variant/20 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className="material-symbols-outlined text-primary text-xl">person_pin</span>
+                <span className="font-label-lg text-on-surface font-bold">بيانات العميل والتوصيل</span>
+              </div>
+              <div className="p-1 rounded-xl bg-surface-container flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setCustomerMode('registered')}
+                  className={`px-3 py-1.5 rounded-lg font-label-sm font-bold transition-all ${
+                    customerMode === 'registered'
+                      ? 'bg-primary-container text-on-primary shadow-sm'
+                      : 'text-on-surface-variant hover:text-on-surface'
+                  }`}
+                >
+                  عميل مسجل مسبقاً
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCustomerMode('manual')}
+                  className={`px-3 py-1.5 rounded-lg font-label-sm font-bold transition-all ${
+                    customerMode === 'manual'
+                      ? 'bg-primary-container text-on-primary shadow-sm'
+                      : 'text-on-surface-variant hover:text-on-surface'
+                  }`}
+                >
+                  عميل جديد / بيانات يدوية
+                </button>
+              </div>
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <label className="font-label-md text-on-surface font-semibold">طريقة الدفع</label>
-              <select
-                value={paymentMethod}
-                onChange={(e) => {
-                  const m = e.target.value as PaymentMethod;
-                  setPaymentMethod(m);
-                  if (m === 'آجل' && shippingCompany === 'بدون شحن') setStatus('آجل');
-                }}
-                className="h-[42px] px-3 rounded-xl bg-surface-container-low text-on-surface font-body-md focus:outline-none focus:ring-2 focus:ring-primary-container/40"
-              >
-                <option value="كاش">كاش / الدرج النقدي</option>
-                <option value="إنستاباي">إنستاباي / InstaPay</option>
-                <option value="فودافون كاش">محافظ إلكترونية / فودافون كاش</option>
-                <option value="تحويل بنكي">حساب بنكي / تحويل فوري</option>
-                <option value="آجل">مبيعات آجلة / تحصيل عند التسليم</option>
-              </select>
-            </div>
+            {customerMode === 'registered' ? (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="flex flex-col gap-1">
+                  <label className="font-label-sm text-on-surface font-semibold">اختيار العميل</label>
+                  <select
+                    value={customerId}
+                    onChange={(e) => setCustomerId(e.target.value)}
+                    className="h-[42px] px-3 rounded-xl bg-surface-container-lowest text-on-surface font-body-md focus:outline-none focus:ring-2 focus:ring-primary-container/40"
+                  >
+                    <option value="walkin">عميل نقدي عام (Walk-in)</option>
+                    {customers.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({c.type}) — {c.phone}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-            <div className="flex flex-col gap-1.5">
-              <label className="font-label-md text-on-surface font-semibold">حالة الطلب والشحن</label>
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value as OrderStatus)}
-                className="h-[42px] px-3 rounded-xl bg-surface-container-low text-on-surface font-body-md focus:outline-none focus:ring-2 focus:ring-primary-container/40"
-              >
-                <option value="مكتمل">مكتمل</option>
-                <option value="قيد التجهيز">قيد التجهيز</option>
-                <option value="قيد الشحن">قيد الشحن</option>
-                <option value="مستلم">مستلم</option>
-                <option value="مرتجع شحن">مرتجع شحن</option>
-                <option value="آجل">آجل</option>
-              </select>
-            </div>
+                <div className="flex flex-col gap-1">
+                  <label className="font-label-sm text-on-surface font-semibold">طريقة الدفع</label>
+                  <select
+                    value={paymentMethod}
+                    onChange={(e) => {
+                      const m = e.target.value as PaymentMethod;
+                      setPaymentMethod(m);
+                      if (m === 'آجل' && shippingCompany === 'بدون شحن') setStatus('آجل');
+                    }}
+                    className="h-[42px] px-3 rounded-xl bg-surface-container-lowest text-on-surface font-body-md focus:outline-none focus:ring-2 focus:ring-primary-container/40"
+                  >
+                    <option value="كاش">كاش / الدرج النقدي</option>
+                    <option value="إنستاباي">إنستاباي / InstaPay</option>
+                    <option value="فودافون كاش">محافظ إلكترونية / فودافون كاش</option>
+                    <option value="تحويل بنكي">حساب بنكي / تحويل فوري</option>
+                    <option value="آجل">مبيعات آجلة / تحصيل عند التسليم</option>
+                  </select>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label className="font-label-sm text-on-surface font-semibold">حالة الطلب والشحن</label>
+                  <select
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value as OrderStatus)}
+                    className="h-[42px] px-3 rounded-xl bg-surface-container-lowest text-on-surface font-body-md focus:outline-none focus:ring-2 focus:ring-primary-container/40"
+                  >
+                    <option value="مكتمل">مكتمل</option>
+                    <option value="قيد التجهيز">قيد التجهيز</option>
+                    <option value="قيد الشحن">قيد الشحن</option>
+                    <option value="مستلم">مستلم</option>
+                    <option value="مرتجع شحن">مرتجع شحن</option>
+                    <option value="آجل">آجل</option>
+                  </select>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="flex flex-col gap-1">
+                    <label className="font-label-sm text-on-surface font-semibold">اسم العميل *</label>
+                    <input
+                      type="text"
+                      required
+                      value={manualName}
+                      onChange={(e) => setManualName(e.target.value)}
+                      placeholder="الاسم ثلاثي..."
+                      className="h-[42px] px-3 rounded-xl bg-surface-container-lowest text-on-surface font-body-sm focus:outline-none focus:ring-2 focus:ring-primary-container/40"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className="font-label-sm text-on-surface font-semibold">
+                      رقم الهاتف (11 رقم مصري) *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={manualPhone}
+                      onChange={(e) => setManualPhone(e.target.value)}
+                      placeholder="010xxxxxxxx"
+                      className={`h-[42px] px-3 rounded-xl bg-surface-container-lowest text-on-surface font-mono text-sm focus:outline-none ${
+                        phoneInvalid ? 'ring-2 ring-amber-500/70' : 'focus:ring-2 focus:ring-primary-container/40'
+                      }`}
+                    />
+                    {phoneInvalid && (
+                      <span className="text-[11px] text-amber-700 dark:text-amber-300">
+                        يُفضل إدخال رقم موبايل مصري من 11 رقم يبدأ بـ 010/011/012/015
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className="font-label-sm text-on-surface font-semibold">المحافظة</label>
+                    <select
+                      value={manualGovernorate}
+                      onChange={(e) => setManualGovernorate(e.target.value)}
+                      className="h-[42px] px-3 rounded-xl bg-surface-container-lowest text-on-surface font-body-sm focus:outline-none"
+                    >
+                      {EGYPTIAN_GOVERNORATES.map((gov) => (
+                        <option key={gov} value={gov}>
+                          {gov}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className="font-label-sm text-on-surface font-semibold">العنوان بالتفصيل</label>
+                    <input
+                      type="text"
+                      value={manualAddress}
+                      onChange={(e) => setManualAddress(e.target.value)}
+                      placeholder="الحي / الشارع / علامة مميزة"
+                      className="h-[42px] px-3 rounded-xl bg-surface-container-lowest text-on-surface font-body-sm focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                  <div className="flex flex-col gap-1">
+                    <label className="font-label-sm text-on-surface font-semibold">طريقة الدفع</label>
+                    <select
+                      value={paymentMethod}
+                      onChange={(e) => {
+                        const m = e.target.value as PaymentMethod;
+                        setPaymentMethod(m);
+                        if (m === 'آجل' && shippingCompany === 'بدون شحن') setStatus('آجل');
+                      }}
+                      className="h-[42px] px-3 rounded-xl bg-surface-container-lowest text-on-surface font-body-sm focus:outline-none"
+                    >
+                      <option value="كاش">كاش / الدرج النقدي</option>
+                      <option value="إنستاباي">إنستاباي / InstaPay</option>
+                      <option value="فودافون كاش">محافظ إلكترونية / فودافون كاش</option>
+                      <option value="تحويل بنكي">حساب بنكي / تحويل فوري</option>
+                      <option value="آجل">مبيعات آجلة / تحصيل عند التسليم</option>
+                    </select>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className="font-label-sm text-on-surface font-semibold">حالة الطلب والشحن</label>
+                    <select
+                      value={status}
+                      onChange={(e) => setStatus(e.target.value as OrderStatus)}
+                      className="h-[42px] px-3 rounded-xl bg-surface-container-lowest text-on-surface font-body-sm focus:outline-none"
+                    >
+                      <option value="مكتمل">مكتمل</option>
+                      <option value="قيد التجهيز">قيد التجهيز</option>
+                      <option value="قيد الشحن">قيد الشحن</option>
+                      <option value="مستلم">مستلم</option>
+                      <option value="مرتجع شحن">مرتجع شحن</option>
+                      <option value="آجل">آجل</option>
+                    </select>
+                  </div>
+                  <label className="h-[42px] px-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={saveAsNewCustomer}
+                      onChange={(e) => setSaveAsNewCustomer(e.target.checked)}
+                      className="w-4 h-4 accent-emerald-600"
+                    />
+                    <span className="font-label-sm font-bold text-emerald-800 dark:text-emerald-300">
+                      حفظ كعميل جديد في الدليل تلقائياً
+                    </span>
+                  </label>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Add Product Line */}
@@ -245,12 +434,14 @@ export const OrderModal: React.FC = () => {
             </div>
           </div>
 
-          {/* Shipping & Courier Section */}
+          {/* Shipping, Extra Packaging Expenses & Deposit */}
           <div className="p-4 rounded-xl bg-surface-container-low/70 border border-outline-variant/20 space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between flex-wrap gap-2">
               <div className="flex items-center gap-2">
                 <span className="material-symbols-outlined text-tertiary text-xl">local_shipping</span>
-                <span className="font-label-lg text-on-surface font-bold">بيانات الشحن والمناديب والعربون</span>
+                <span className="font-label-lg text-on-surface font-bold">
+                  الشحن والمصاريف الإضافية والعربون
+                </span>
               </div>
               {shippingCompany !== 'بدون شحن' && (
                 <span className="px-2.5 py-0.5 rounded-full bg-tertiary-fixed text-tertiary font-label-sm font-bold">
@@ -314,9 +505,33 @@ export const OrderModal: React.FC = () => {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
               <div className="flex flex-col gap-1">
-                <label className="font-label-sm text-outline">العربون المحصل مقدماً (ج.م)</label>
+                <label className="font-label-sm text-outline">مصاريف إضافية / تغليف (ج.م)</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={extraExpenses || ''}
+                  onChange={(e) => setExtraExpenses(Math.max(0, Number(e.target.value) || 0))}
+                  placeholder="0"
+                  className="h-10 px-3 rounded-xl bg-surface-container-lowest text-on-surface font-mono font-bold tabular-nums focus:outline-none"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="font-label-sm text-outline">من يتحمل المصاريف الإضافية؟</label>
+                <select
+                  value={extraExpensesPayer}
+                  onChange={(e) => setExtraExpensesPayer(e.target.value as ShippingPayer)}
+                  className="h-10 px-3 rounded-xl bg-surface-container-lowest text-on-surface font-body-sm focus:outline-none"
+                >
+                  <option value="customer">العميل (تُضاف للفاتورة)</option>
+                  <option value="merchant">التاجر (تغليف مجاني)</option>
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="font-label-sm text-outline">المقدم / العربون المدفوع (ج.م)</label>
                 <input
                   type="number"
                   min={0}
@@ -338,57 +553,57 @@ export const OrderModal: React.FC = () => {
                   className="h-10 px-3 rounded-xl bg-surface-container-lowest text-on-surface font-mono font-bold tabular-nums focus:outline-none"
                 />
               </div>
+            </div>
 
-              <div className="flex flex-col gap-1">
-                <label className="font-label-sm text-outline">ملاحظات التوصيل أو السداد</label>
-                <input
-                  type="text"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="عنوان الشحن أو تعليمات المندوب..."
-                  className="h-10 px-3 rounded-xl bg-surface-container-lowest text-on-surface font-body-sm focus:outline-none"
-                />
-              </div>
+            <div className="flex flex-col gap-1">
+              <label className="font-label-sm text-outline">ملاحظات التوصيل أو السداد</label>
+              <input
+                type="text"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="تعليمات المندوب أو تفاصيل التغليف..."
+                className="h-10 px-3 rounded-xl bg-surface-container-lowest text-on-surface font-body-sm focus:outline-none"
+              />
             </div>
           </div>
 
-          <div className="p-4 rounded-xl bg-surface-container flex flex-wrap items-center justify-between gap-4">
-            <div className="flex flex-wrap gap-6 text-sm tabular-nums">
-              <div>
-                <span className="text-outline block">المجموع الفرعي</span>
-                <span className="font-bold text-on-surface">{formatCurrency(subtotal)}</span>
-              </div>
-              {effectiveShipping > 0 && (
-                <div>
-                  <span className="text-outline block">
-                    الشحن ({shippingPayer === 'customer' ? 'على العميل' : 'على التاجر'})
-                  </span>
-                  <span className="font-bold text-tertiary">
-                    {shippingPayer === 'customer' ? `+${formatCurrency(effectiveShipping)}` : '0 ج.م'}
-                  </span>
-                </div>
-              )}
-              <div>
-                <span className="text-outline block">الخصم</span>
-                <span className="font-bold text-emerald-600">-{formatCurrency(discount)}</span>
-              </div>
-              {appliedDeposit > 0 && (
-                <div>
-                  <span className="text-outline block">عربون محصل</span>
-                  <span className="font-bold text-emerald-600">{formatCurrency(appliedDeposit)}</span>
-                </div>
-              )}
-              {appliedDeposit > 0 && (
-                <div>
-                  <span className="text-outline block">المتبقي عند الاستلام</span>
-                  <span className="font-bold text-amber-700 dark:text-amber-300">{formatCurrency(remainingCod)}</span>
-                </div>
-              )}
+          {/* Totals & COD Summary */}
+          <div className="p-4 rounded-xl bg-surface-container grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 items-center tabular-nums text-sm">
+            <div>
+              <span className="text-outline block text-xs">المجموع الفرعي</span>
+              <span className="font-bold text-on-surface">{formatCurrency(subtotal)}</span>
             </div>
-            <div className="text-left">
-              <span className="font-label-sm text-outline block">الصافي المستحق</span>
-              <span className="font-headline-md text-primary font-extrabold tabular-nums">
+            <div>
+              <span className="text-outline block text-xs">
+                الشحن ({shippingPayer === 'customer' ? 'عميل' : 'تاجر'})
+              </span>
+              <span className="font-bold text-tertiary">
+                {shippingAddedToCustomer > 0 ? `+${formatCurrency(shippingAddedToCustomer)}` : '0 ج.م'}
+              </span>
+            </div>
+            <div>
+              <span className="text-outline block text-xs">
+                التغليف والإضافات ({extraExpensesPayer === 'customer' ? 'عميل' : 'تاجر'})
+              </span>
+              <span className="font-bold text-tertiary">
+                {extraAddedToCustomer > 0 ? `+${formatCurrency(extraAddedToCustomer)}` : '0 ج.م'}
+              </span>
+            </div>
+            <div>
+              <span className="text-outline block text-xs">الخصم</span>
+              <span className="font-bold text-emerald-600">-{formatCurrency(discount)}</span>
+            </div>
+            <div>
+              <span className="text-outline block text-xs">المقدم / العربون المدفوع</span>
+              <span className="font-bold text-emerald-600">{formatCurrency(paidNowDisplay)}</span>
+            </div>
+            <div className="p-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant/20 text-left">
+              <span className="font-label-sm text-outline block">المبلغ الإجمالي</span>
+              <span className="font-headline-sm text-primary font-extrabold block">
                 {formatCurrency(total)}
+              </span>
+              <span className="text-[11px] font-bold text-amber-700 dark:text-amber-300 block">
+                COD للتحصيل: {formatCurrency(remainingCod)}
               </span>
             </div>
           </div>
@@ -422,8 +637,13 @@ export const OrderDetailModal: React.FC = () => {
   const order: Order = modal.order;
   const hasShipping = Boolean(order.shippingCompany && order.shippingCompany !== 'بدون شحن');
   const shippingCost = order.shippingCost ?? 0;
-  const deposit = order.depositAmount ?? 0;
-  const remaining = Math.max(0, order.total - deposit);
+  const extraExpenses = order.extraExpenses ?? 0;
+  const paidAmount = getOrderPaidAmount(order);
+  const remaining = getOrderRemainingDebt(order);
+  const displayName = order.customerInfo?.name || order.customerName;
+  const displayPhone = order.customerInfo?.phone || order.customerPhone;
+  const displayGov = order.customerInfo?.governorate;
+  const displayAddr = order.customerInfo?.address;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-inverse-surface/45 backdrop-blur-xl overflow-y-auto">
@@ -451,11 +671,16 @@ export const OrderDetailModal: React.FC = () => {
         </div>
 
         <div className="p-6 space-y-5 max-h-[82vh] overflow-y-auto">
-          <div className="p-4 rounded-xl bg-surface-container-low/70 flex flex-wrap items-center justify-between gap-4">
+          <div className="p-4 rounded-xl bg-surface-container-low/70 flex flex-wrap items-start justify-between gap-4">
             <div>
-              <span className="font-label-sm text-outline block">العميل</span>
-              <span className="font-label-lg text-on-surface font-bold">{order.customerName}</span>
-              <span className="font-mono text-xs text-outline block mt-0.5">{order.customerPhone}</span>
+              <span className="font-label-sm text-outline block">العميل وجهة التوصيل</span>
+              <span className="font-label-lg text-on-surface font-bold">{displayName}</span>
+              <span className="font-mono text-xs text-outline block mt-0.5">{displayPhone}</span>
+              {(displayGov || displayAddr) && (
+                <span className="font-body-sm text-on-surface-variant block mt-1">
+                  {[displayGov, displayAddr].filter(Boolean).join(' — ')}
+                </span>
+              )}
             </div>
             <div>
               <span className="font-label-sm text-outline block">طريقة الدفع</span>
@@ -496,8 +721,8 @@ export const OrderDetailModal: React.FC = () => {
                 </span>
               </div>
               <div>
-                <span className="text-outline block">العربون المحصل</span>
-                <span className="font-bold text-emerald-600">{formatCurrency(deposit)}</span>
+                <span className="text-outline block">المدفوع / العربون</span>
+                <span className="font-bold text-emerald-600">{formatCurrency(paidAmount)}</span>
               </div>
             </div>
           )}
@@ -514,8 +739,8 @@ export const OrderDetailModal: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline-variant/15">
-                {order.items.map((it) => (
-                  <tr key={it.productId} className="font-body-md">
+                {order.items.map((it, i) => (
+                  <tr key={`${it.productId}-${i}`} className="font-body-md">
                     <td className="p-3 font-semibold text-on-surface">{it.name}</td>
                     <td className="p-3 font-mono text-xs text-outline">{it.sku}</td>
                     <td className="p-3 tabular-nums">{it.qty}</td>
@@ -542,6 +767,16 @@ export const OrderDetailModal: React.FC = () => {
                 </span>
               </div>
             )}
+            {extraExpenses > 0 && (
+              <div className="flex justify-between">
+                <span className="text-outline">
+                  مصاريف إضافية / تغليف ({order.extraExpensesPayer === 'merchant' ? 'على التاجر' : 'على العميل'}):
+                </span>
+                <span className="font-semibold">
+                  {order.extraExpensesPayer === 'merchant' ? '0 ج.م (مجاني)' : `+${formatCurrency(extraExpenses)}`}
+                </span>
+              </div>
+            )}
             {order.discount > 0 && (
               <div className="flex justify-between text-emerald-600">
                 <span>الخصم المطبق:</span>
@@ -549,17 +784,17 @@ export const OrderDetailModal: React.FC = () => {
               </div>
             )}
             <div className="flex justify-between pt-2 border-t border-outline-variant/30 text-base font-extrabold text-primary">
-              <span>الصافي النهائي للفاتورة:</span>
+              <span>المبلغ الإجمالي للفاتورة:</span>
               <span>{formatCurrency(order.total)}</span>
             </div>
-            {deposit > 0 && (
+            {remaining > 0 && (
               <>
                 <div className="flex justify-between text-emerald-600 font-semibold pt-1">
-                  <span>العربون المدفوع مقدماً:</span>
-                  <span>-{formatCurrency(deposit)}</span>
+                  <span>المقدم / المدفوع حتى الآن:</span>
+                  <span>-{formatCurrency(paidAmount)}</span>
                 </div>
                 <div className="flex justify-between font-bold text-amber-700 dark:text-amber-300">
-                  <span>المتبقي للتحصيل عند التسليم:</span>
+                  <span>المتبقي للتحصيل عند الاستلام (COD):</span>
                   <span>{formatCurrency(remaining)}</span>
                 </div>
               </>

@@ -17,7 +17,9 @@ export const CustomersView: React.FC = () => {
         q &&
         !c.name.toLowerCase().includes(q) &&
         !c.phone.includes(q) &&
-        !c.code.toLowerCase().includes(q)
+        !c.code.toLowerCase().includes(q) &&
+        !(c.governorate ?? '').toLowerCase().includes(q) &&
+        !(c.address ?? '').toLowerCase().includes(q)
       ) {
         return false;
       }
@@ -175,7 +177,9 @@ export const CustomersView: React.FC = () => {
                         </div>
                         <div>
                           <span className="font-label-md font-bold text-on-surface block">{c.name}</span>
-                          <span className="font-mono text-xs text-outline">{c.code} • {c.address}</span>
+                          <span className="font-mono text-xs text-outline">
+                            {c.code} • {[c.governorate, c.address].filter(Boolean).join(' — ')}
+                          </span>
                         </div>
                       </div>
                     </td>
@@ -227,6 +231,14 @@ export const CustomersView: React.FC = () => {
                           className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500 hover:text-white text-emerald-700 dark:text-emerald-300 font-label-sm font-bold transition-colors"
                         >
                           تحصيل
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openModal({ type: 'add-customer', editCustomer: c })}
+                          className="p-1.5 rounded-lg hover:bg-surface-container text-outline hover:text-on-surface"
+                          title="تعديل بيانات العميل"
+                        >
+                          <span className="material-symbols-outlined text-lg">edit</span>
                         </button>
                         <button
                           type="button"

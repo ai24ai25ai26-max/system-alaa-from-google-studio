@@ -3,6 +3,7 @@ import {
   AppNotification,
   CompanySettings,
   Customer,
+  CustomerInfo,
   Expense,
   ExpenseCategory,
   LedgerEntry,
@@ -35,7 +36,8 @@ import {
   INITIAL_TREASURY_ACCOUNTS,
   INITIAL_USERS,
 } from '../data/seedData';
-import { getCurrentTimeAr, getTodayIsoDate } from '../utils/format';
+import { getCurrentTimeAr, getOrderPaidAmount, getTodayIsoDate } from '../utils/format';
+import { downloadJsonBackup, parseAndNormalizeBackup, ParsedBackupResult } from '../utils/backupJson';
 
 const STORAGE_KEY = 'aladdin_smart_erp_v2';
 
@@ -68,12 +70,15 @@ export type ModalState =
   | { type: 'product'; editProduct?: Product | null }
   | { type: 'stock-audit'; product?: Product | null }
   | { type: 'barcode-batch'; productIds?: string[] }
-  | { type: 'add-customer' }
-  | { type: 'add-supplier' }
-  | { type: 'supply-order'; supplier?: Supplier | null };
+  | { type: 'add-customer'; editCustomer?: Customer | null }
+  | { type: 'add-supplier'; editSupplier?: Supplier | null }
+  | { type: 'supply-order'; supplier?: Supplier | null }
+  | { type: 'supplier-return'; supplier?: Supplier | null };
 
 interface CreateOrderInput {
   customerId: string;
+  customerInfo?: CustomerInfo;
+  saveAsNewCustomer?: boolean;
   items: OrderItem[];
   discount: number;
   paymentMethod: PaymentMethod;
@@ -83,6 +88,8 @@ interface CreateOrderInput {
   trackingNumber?: string;
   shippingCost?: number;
   shippingPayer?: ShippingPayer;
+  extraExpenses?: number;
+  extraExpensesPayer?: ShippingPayer;
   depositAmount?: number;
   notes?: string;
 }
@@ -90,10 +97,21 @@ interface CreateOrderInput {
 interface RecordPaymentInput {
   mode: 'receipt' | 'disbursement';
   partyId: string;
+  orderId?: string;
   amount: number;
   accountId: string;
   date: string;
   reference?: string;
+  notes?: string;
+}
+
+interface SupplierReturnInput {
+  supplierId: string;
+  productId: string;
+  qty: number;
+  unitPrice: number;
+  refundType: 'cash' | 'credit_deduction';
+  accountId: string;
   notes?: string;
 }
 
@@ -147,8 +165,11 @@ interface ERPContextValue extends ERPState {
   updateProduct: (product: Product) => void;
   adjustStock: (productId: string, delta: number, reason: string) => void;
   addCustomer: (customer: Omit<Customer, 'id' | 'code' | 'totalPurchases' | 'lastOrderDate'>) => Customer;
+  updateCustomer: (customer: Customer) => void;
   addSupplier: (supplier: Omit<Supplier, 'id' | 'code' | 'totalSupplied' | 'lastSupplyDate'>) => Supplier;
+  updateSupplier: (supplier: Supplier) => void;
   recordSupplyPurchase: (supplierId: string, amount: number, paidNow: number, accountId: string, notes: string) => void;
+  recordSupplierReturn: (input: SupplierReturnInput) => void;
   recordPayment: (input: RecordPaymentInput) => void;
   addExpense: (input: AddExpenseInput) => void;
   updateRecurringRule: (ruleId: string, baseAmount: number, deductionDay?: number) => void;
@@ -159,6 +180,8 @@ interface ERPContextValue extends ERPState {
   updateUser: (user: UserAccount) => void;
   toggleUserStatus: (userId: string) => void;
   updateSettings: (partial: Partial<CompanySettings>) => void;
+  exportJsonBackup: () => void;
+  importJsonBackup: (rawJsonText: string, mode?: 'replace' | 'merge') => ParsedBackupResult;
 }
 
 const DEFAULT_STATE: ERPState = {
@@ -390,7 +413,10 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const shippingCost = input.shippingCost ?? 0;
       const shippingPayer = input.shippingPayer ?? 'customer';
       const shippingAddedToCustomer = shippingPayer === 'customer' ? shippingCost : 0;
-      const total = Math.max(0, subtotal - input.discount + shippingAddedToCustomer);
+      const extraExpenses = input.extraExpenses ?? 0;
+      const extraExpensesPayer = input.extraExpensesPayer ?? 'customer';
+      const extraAddedToCustomer = extraExpensesPayer === 'customer' ? extraExpenses : 0;
+      const total = Math.max(0, subtotal - input.discount + shippingAddedToCustomer + extraAddedToCustomer);
       const deposit = Math.min(total, Math.max(0, input.depositAmount ?? 0));
 
       const orderNum =
@@ -398,9 +424,21 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ? `#INV-${Math.floor(98215 + Math.random() * 900)}`
           : `#ORD-2025-${Math.floor(892 + Math.random() * 100)}`;
 
-      const cust = state.customers.find((c) => c.id === input.customerId);
-      const customerName = cust ? cust.name : 'عميل نقدي عام (Cash Walk-in)';
-      const customerPhone = cust ? cust.phone : '—';
+      const existingCust = state.customers.find((c) => c.id === input.customerId);
+      const resolvedInfo: CustomerInfo = input.customerInfo
+        ? {
+            name: input.customerInfo.name.trim() || 'عميل نقدي عام',
+            phone: input.customerInfo.phone.trim() || '—',
+            governorate: input.customerInfo.governorate?.trim() || undefined,
+            address: input.customerInfo.address?.trim() || undefined,
+          }
+        : {
+            name: existingCust ? existingCust.name : 'عميل نقدي عام (Cash Walk-in)',
+            phone: existingCust ? existingCust.phone : '—',
+            governorate: existingCust?.governorate,
+            address: existingCust?.address,
+          };
+
       const today = getTodayIsoDate();
       const time = getCurrentTimeAr();
 
@@ -412,14 +450,38 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ? 'آجل'
           : 'مكتمل');
 
+      const collectedNow = input.paymentMethod === 'آجل' || resolvedStatus === 'قيد الشحن' ? deposit : total;
+      const addedBalance = Math.max(0, total - collectedNow);
+
+      let finalCustomerId = input.customerId;
+      let newCustomerRecord: Customer | null = null;
+      if (!existingCust && input.saveAsNewCustomer && resolvedInfo.name.trim()) {
+        finalCustomerId = `cust-${Date.now()}`;
+        newCustomerRecord = {
+          id: finalCustomerId,
+          code: `CUS-${Math.floor(800 + Math.random() * 199)}`,
+          name: resolvedInfo.name,
+          phone: resolvedInfo.phone,
+          email: 'client@mail.com',
+          type: input.paymentMethod === 'آجل' ? 'آجل' : 'نقدي',
+          balance: addedBalance,
+          creditLimit: 25000,
+          totalPurchases: total,
+          lastOrderDate: today,
+          governorate: resolvedInfo.governorate,
+          address: resolvedInfo.address || resolvedInfo.governorate || 'القاهرة',
+        };
+      }
+
       const newOrder: Order = {
         id: `ord-${Date.now()}`,
         orderNumber: orderNum,
         date: today,
         time,
-        customerId: input.customerId,
-        customerName,
-        customerPhone,
+        customerId: finalCustomerId,
+        customerName: resolvedInfo.name,
+        customerPhone: resolvedInfo.phone,
+        customerInfo: resolvedInfo,
         items: input.items,
         subtotal,
         discount: input.discount,
@@ -431,7 +493,10 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         trackingNumber: input.trackingNumber,
         shippingCost,
         shippingPayer,
+        extraExpenses,
+        extraExpensesPayer,
         depositAmount: deposit,
+        paidAmount: collectedNow,
         notes: input.notes,
       };
 
@@ -442,22 +507,17 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           return { ...p, stock: Math.max(0, p.stock - ordered.qty) };
         });
 
-        // Calculate cash collected immediately (full total unless آجل / shipping COD where only deposit is collected now)
-        const collectedNow =
-          input.paymentMethod === 'آجل'
-            ? deposit
-            : total;
-        const addedBalance = Math.max(0, total - collectedNow);
-
-        const updatedCustomers = prev.customers.map((c) => {
-          if (c.id !== input.customerId) return c;
-          return {
-            ...c,
-            totalPurchases: c.totalPurchases + total,
-            lastOrderDate: today,
-            balance: c.balance + addedBalance,
-          };
-        });
+        const updatedCustomers = newCustomerRecord
+          ? [newCustomerRecord, ...prev.customers]
+          : prev.customers.map((c) => {
+              if (c.id !== finalCustomerId) return c;
+              return {
+                ...c,
+                totalPurchases: c.totalPurchases + total,
+                lastOrderDate: today,
+                balance: c.balance + addedBalance,
+              };
+            });
 
         let updatedAccounts = prev.treasuryAccounts;
         let updatedTransactions = prev.transactions;
@@ -481,12 +541,17 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             date: today,
             time,
             type: 'in',
-            category: input.paymentMethod === 'آجل' ? 'عربون شحن / طلب' : input.source === 'POS' ? 'مبيعات POS' : 'مبيعات فواتير',
+            category:
+              input.paymentMethod === 'آجل' || resolvedStatus === 'قيد الشحن'
+                ? 'عربون شحن / طلب'
+                : input.source === 'POS'
+                ? 'مبيعات POS'
+                : 'مبيعات فواتير',
             description:
-              input.paymentMethod === 'آجل'
+              input.paymentMethod === 'آجل' || resolvedStatus === 'قيد الشحن'
                 ? `تحصيل عربون طلب ${orderNum}`
                 : `تحصيل فاتورة ${orderNum} (${input.paymentMethod})`,
-            partyName: customerName,
+            partyName: resolvedInfo.name,
             accountId: targetAccId,
             accountName: accName,
             amount: collectedNow,
@@ -496,12 +561,13 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           updatedTransactions = [newTx, ...prev.transactions];
         }
 
-        const updatedLedger = cust
+        const shouldAddLedger = Boolean(existingCust || newCustomerRecord);
+        const updatedLedger = shouldAddLedger
           ? [
               ...prev.ledgerEntries,
               {
                 id: `led-${Date.now()}`,
-                partyId: cust.id,
+                partyId: finalCustomerId,
                 partyType: 'customer' as const,
                 date: today,
                 voucher: orderNum.replace('#', ''),
@@ -597,6 +663,17 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [showToast]
   );
 
+  const updateCustomer = useCallback(
+    (customer: Customer) => {
+      setState((prev) => ({
+        ...prev,
+        customers: prev.customers.map((c) => (c.id === customer.id ? customer : c)),
+      }));
+      showToast('تم تحديث بيانات العميل', customer.name);
+    },
+    [showToast]
+  );
+
   const addSupplier = useCallback(
     (supplier: Omit<Supplier, 'id' | 'code' | 'totalSupplied' | 'lastSupplyDate'>): Supplier => {
       const created: Supplier = {
@@ -609,6 +686,17 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setState((prev) => ({ ...prev, suppliers: [created, ...prev.suppliers] }));
       showToast('تمت إضافة المورد بنجاح', created.name);
       return created;
+    },
+    [showToast]
+  );
+
+  const updateSupplier = useCallback(
+    (supplier: Supplier) => {
+      setState((prev) => ({
+        ...prev,
+        suppliers: prev.suppliers.map((s) => (s.id === supplier.id ? supplier : s)),
+      }));
+      showToast('تم تحديث بيانات المورد', supplier.name);
     },
     [showToast]
   );
@@ -693,6 +781,99 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [showToast]
   );
 
+  const recordSupplierReturn = useCallback(
+    (input: SupplierReturnInput) => {
+      const today = getTodayIsoDate();
+      const time = getCurrentTimeAr();
+      const voucher = `RET-${Math.floor(202500 + Math.random() * 900)}`;
+      const totalReturn = Math.max(0, input.qty * input.unitPrice);
+
+      setState((prev) => {
+        const sup = prev.suppliers.find((s) => s.id === input.supplierId);
+        const prod = prev.products.find((p) => p.id === input.productId);
+
+        const updatedProducts = prev.products.map((p) =>
+          p.id === input.productId ? { ...p, stock: Math.max(0, p.stock - input.qty) } : p
+        );
+
+        const updatedSuppliers = prev.suppliers.map((s) =>
+          s.id === input.supplierId && input.refundType === 'credit_deduction'
+            ? { ...s, balance: Math.max(0, s.balance - totalReturn) }
+            : s
+        );
+
+        let accName = 'كاش / الدرج النقدي';
+        let newAccBal = 0;
+        const updatedAccounts =
+          input.refundType === 'cash'
+            ? prev.treasuryAccounts.map((a) => {
+                if (a.id !== input.accountId) return a;
+                accName = a.shortName;
+                newAccBal = a.balance + totalReturn;
+                return { ...a, balance: newAccBal };
+              })
+            : prev.treasuryAccounts;
+
+        const updatedTransactions =
+          input.refundType === 'cash'
+            ? [
+                {
+                  id: `tr-${Date.now()}`,
+                  voucherNumber: `#${voucher}`,
+                  date: today,
+                  time,
+                  type: 'in' as const,
+                  category: 'مرتجع مشتريات لمورد',
+                  description:
+                    input.notes ||
+                    `استرداد نقدي لمرتجع (${prod?.name ?? 'صنف'} × ${input.qty}) من ${sup?.name ?? 'مورد'}`,
+                  partyName: sup?.name ?? 'مورد',
+                  accountId: input.accountId,
+                  accountName: accName,
+                  amount: totalReturn,
+                  balanceAfter: newAccBal,
+                  reference: voucher,
+                },
+                ...prev.transactions,
+              ]
+            : prev.transactions;
+
+        const newLedger: LedgerEntry = {
+          id: `led-${Date.now()}`,
+          partyId: input.supplierId,
+          partyType: 'supplier',
+          date: today,
+          voucher,
+          type: 'return',
+          description:
+            input.notes ||
+            `مرتجع بضاعة (${prod?.name ?? ''} × ${input.qty}) — ${
+              input.refundType === 'cash' ? `استرداد نقدي (${accName})` : 'خصم من رصيد المورد الدائن'
+            }`,
+          debit: input.refundType === 'credit_deduction' ? totalReturn : 0,
+          credit: 0,
+        };
+
+        return {
+          ...prev,
+          products: updatedProducts,
+          suppliers: updatedSuppliers,
+          treasuryAccounts: updatedAccounts,
+          transactions: updatedTransactions,
+          ledgerEntries: [...prev.ledgerEntries, newLedger],
+        };
+      });
+
+      showToast(
+        'تم تسجيل مرتجع المورد بنجاح',
+        input.refundType === 'cash'
+          ? `تمت إضافة ${totalReturn.toLocaleString('en-US')} ج.م إلى الخزينة وتحديث المخزون`
+          : `تم خصم ${totalReturn.toLocaleString('en-US')} ج.م من مستحقات المورد وتحديث المخزون`
+      );
+    },
+    [showToast]
+  );
+
   const recordPayment = useCallback(
     (input: RecordPaymentInput) => {
       const time = getCurrentTimeAr();
@@ -704,6 +885,20 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setState((prev) => {
         const isReceipt = input.mode === 'receipt';
         let partyName = 'طرف تعامل';
+        let linkedOrderNumber = '';
+
+        const updatedOrders =
+          isReceipt && input.orderId
+            ? prev.orders.map((ord) => {
+                if (ord.id !== input.orderId) return ord;
+                linkedOrderNumber = ord.orderNumber;
+                const currentPaid = getOrderPaidAmount(ord);
+                const nextPaid = Math.min(ord.total, currentPaid + input.amount);
+                const nextStatus: OrderStatus =
+                  nextPaid >= ord.total && ord.status === 'آجل' ? 'مكتمل' : ord.status;
+                return { ...ord, paidAmount: nextPaid, status: nextStatus };
+              })
+            : prev.orders;
 
         const updatedCustomers = isReceipt
           ? prev.customers.map((c) => {
@@ -730,6 +925,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           return { ...acc, balance: newBalance };
         });
 
+        const invoiceSuffix = linkedOrderNumber ? ` — فاتورة ${linkedOrderNumber}` : '';
         const newTx: TreasuryTransaction = {
           id: `tr-${Date.now()}`,
           voucherNumber: `#${voucher}`,
@@ -737,13 +933,17 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           time,
           type: isReceipt ? 'in' : 'out',
           category: isReceipt ? 'سند قبض وتحصيل' : 'سند صرف لمورد',
-          description: input.notes || (isReceipt ? `تحصيل دفعة من ${partyName}` : `سداد مستحقات ${partyName}`),
+          description:
+            input.notes ||
+            (isReceipt
+              ? `تحصيل دفعة من ${partyName}${invoiceSuffix}`
+              : `سداد مستحقات ${partyName}`),
           partyName,
           accountId: input.accountId,
           accountName: accName,
           amount: input.amount,
           balanceAfter: newBalance,
-          reference: input.reference || voucher,
+          reference: input.reference || linkedOrderNumber || voucher,
         };
 
         const newLedger: LedgerEntry = {
@@ -753,13 +953,16 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           date: input.date || getTodayIsoDate(),
           voucher,
           type: 'payment',
-          description: input.notes || (isReceipt ? `سند قبض (${accName})` : `سند صرف (${accName})`),
+          description:
+            input.notes ||
+            (isReceipt ? `سند قبض (${accName})${invoiceSuffix}` : `سند صرف (${accName})`),
           debit: isReceipt ? 0 : input.amount,
           credit: isReceipt ? input.amount : 0,
         };
 
         return {
           ...prev,
+          orders: updatedOrders,
           customers: updatedCustomers,
           suppliers: updatedSuppliers,
           treasuryAccounts: updatedAccounts,
@@ -1041,6 +1244,66 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [showToast]
   );
 
+  const exportJsonBackup = useCallback(() => {
+    downloadJsonBackup({
+      products: state.products,
+      orders: state.orders,
+      customers: state.customers,
+      suppliers: state.suppliers,
+      expenses: state.expenses,
+      treasuryAccounts: state.treasuryAccounts,
+      recurringRules: state.recurringRules,
+      transactions: state.transactions,
+      ledgerEntries: state.ledgerEntries,
+      users: state.users,
+      settings: state.settings,
+    });
+    showToast(
+      'تم تصدير النسخة الاحتياطية بنجاح',
+      `aladdin_backup_${getTodayIsoDate()}.json — (${state.orders.length} طلب، ${state.customers.length} عميل، ${state.products.length} صنف)`
+    );
+  }, [state, showToast]);
+
+  const importJsonBackup = useCallback(
+    (rawJsonText: string, mode: 'replace' | 'merge' = 'replace'): ParsedBackupResult => {
+      const parsed = parseAndNormalizeBackup(rawJsonText, state.settings);
+      const mergeById = <T extends { id: string }>(incoming: T[] | undefined, existing: T[]): T[] => {
+        if (!incoming || incoming.length === 0) return existing;
+        if (mode === 'replace') return incoming;
+        const map = new Map(existing.map((item) => [item.id, item]));
+        for (const item of incoming) {
+          map.set(item.id, item);
+        }
+        return Array.from(map.values());
+      };
+
+      setState((prev) => ({
+        ...prev,
+        products: mergeById(parsed.data.products, prev.products),
+        orders: mergeById(parsed.data.orders, prev.orders),
+        customers: mergeById(parsed.data.customers, prev.customers),
+        suppliers: mergeById(parsed.data.suppliers, prev.suppliers),
+        expenses: mergeById(parsed.data.expenses, prev.expenses),
+        recurringRules: mergeById(parsed.data.recurringRules, prev.recurringRules),
+        treasuryAccounts: parsed.data.treasuryAccounts ?? prev.treasuryAccounts,
+        transactions: mergeById(parsed.data.transactions, prev.transactions),
+        ledgerEntries: mergeById(parsed.data.ledgerEntries, prev.ledgerEntries),
+        users: mergeById(parsed.data.users, prev.users),
+        settings: parsed.data.settings ? { ...prev.settings, ...parsed.data.settings, currency: 'ج.م (EGP)' } : prev.settings,
+      }));
+
+      showToast(
+        `تم استيراد ${parsed.summary.productsCount} منتج، ${parsed.summary.ordersCount} طلب، ${parsed.summary.customersCount} عميل بنجاح`,
+        parsed.detectedFormat === 'legacy'
+          ? 'تمت معالجة وتحويل ملف النسخة القديمة وتوافقه مع النظام بنجاح'
+          : 'تمت استعادة ملف النسخة الاحتياطية بنجاح'
+      );
+
+      return parsed;
+    },
+    [state.settings, showToast]
+  );
+
   return (
     <ERPContext.Provider
       value={{
@@ -1068,8 +1331,11 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateProduct,
         adjustStock,
         addCustomer,
+        updateCustomer,
         addSupplier,
+        updateSupplier,
         recordSupplyPurchase,
+        recordSupplierReturn,
         recordPayment,
         addExpense,
         updateRecurringRule,
@@ -1080,6 +1346,8 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateUser,
         toggleUserStatus,
         updateSettings,
+        exportJsonBackup,
+        importJsonBackup,
       }}
     >
       {children}

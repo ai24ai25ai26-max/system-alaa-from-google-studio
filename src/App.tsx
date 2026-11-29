@@ -19,6 +19,7 @@ import {
 import {
   AddCustomerModal,
   AddSupplierModal,
+  SupplierReturnModal,
   SupplyOrderModal,
 } from './components/modals/PartyModals';
 import { DashboardView } from './views/DashboardView';
@@ -97,6 +98,7 @@ const ERPShell: React.FC = () => {
       {modal.type === 'add-customer' && <AddCustomerModal />}
       {modal.type === 'add-supplier' && <AddSupplierModal />}
       {modal.type === 'supply-order' && <SupplyOrderModal />}
+      {modal.type === 'supplier-return' && <SupplierReturnModal />}
     </div>
   );
 };

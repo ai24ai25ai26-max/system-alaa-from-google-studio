@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { useERP } from '../../context/ERPContext';
-import { formatCurrency, getTodayIsoDate } from '../../utils/format';
+import { formatCurrency, getOrderRemainingDebt, getTodayIsoDate } from '../../utils/format';
 
 export const PaymentModal: React.FC = () => {
-  const { modal, closeModal, customers, suppliers, treasuryAccounts, recordPayment } = useERP();
+  const { modal, closeModal, customers, suppliers, orders, treasuryAccounts, recordPayment } = useERP();
 
   const initialMode = modal.type === 'payment' ? modal.mode : 'receipt';
   const initialPartyId = modal.type === 'payment' && modal.partyId ? modal.partyId : '';
@@ -12,6 +12,7 @@ export const PaymentModal: React.FC = () => {
   const [partyId, setPartyId] = useState<string>(
     initialPartyId || (initialMode === 'receipt' ? customers[0]?.id ?? '' : suppliers[0]?.id ?? '')
   );
+  const [selectedOrderId, setSelectedOrderId] = useState<string>('');
   const [amount, setAmount] = useState<number>(5000);
   const [accountId, setAccountId] = useState<string>(treasuryAccounts[0]?.id ?? 'acc-cash');
   const [date, setDate] = useState<string>(getTodayIsoDate());
@@ -26,10 +27,29 @@ export const PaymentModal: React.FC = () => {
     [activeList, partyId]
   );
 
+  const openCustomerOrders = useMemo(() => {
+    if (mode !== 'receipt' || !selectedParty) return [];
+    return orders
+      .filter((ord) => ord.customerId === selectedParty.id && getOrderRemainingDebt(ord) > 0)
+      .map((ord) => ({
+        ord,
+        remaining: getOrderRemainingDebt(ord),
+      }));
+  }, [mode, orders, selectedParty]);
+
   if (modal.type !== 'payment') return null;
 
   const dueBalance = selectedParty?.balance ?? 0;
   const remainingBalance = Math.max(0, dueBalance - (Number(amount) || 0));
+
+  const handleOrderSelect = (ordId: string) => {
+    setSelectedOrderId(ordId);
+    if (!ordId) return;
+    const match = openCustomerOrders.find((item) => item.ord.id === ordId);
+    if (match) {
+      setAmount(match.remaining);
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -37,6 +57,7 @@ export const PaymentModal: React.FC = () => {
     recordPayment({
       mode,
       partyId: selectedParty.id,
+      orderId: mode === 'receipt' && selectedOrderId ? selectedOrderId : undefined,
       amount,
       accountId,
       date,
@@ -60,7 +81,7 @@ export const PaymentModal: React.FC = () => {
               <h2 className="font-headline-md text-on-surface font-bold">
                 {mode === 'receipt' ? 'تسجيل دفعة وسند قبض جديد' : 'تسجيل سند صرف وسداد لمورد'}
               </h2>
-              <p className="font-body-sm text-outline">ترحيل لحظي إلى الخزينة وكشف حساب الطرف</p>
+              <p className="font-body-sm text-outline">ترحيل لحظي إلى الخزينة وكشف حساب الطرف والفواتير</p>
             </div>
           </div>
 
@@ -71,6 +92,7 @@ export const PaymentModal: React.FC = () => {
                 onClick={() => {
                   setMode('receipt');
                   setPartyId(customers[0]?.id ?? '');
+                  setSelectedOrderId('');
                 }}
                 className={`px-3 py-1.5 rounded-lg font-label-md transition-all ${
                   mode === 'receipt'
@@ -85,6 +107,7 @@ export const PaymentModal: React.FC = () => {
                 onClick={() => {
                   setMode('disbursement');
                   setPartyId(suppliers[0]?.id ?? '');
+                  setSelectedOrderId('');
                 }}
                 className={`px-3 py-1.5 rounded-lg font-label-md transition-all ${
                   mode === 'disbursement'
@@ -114,7 +137,10 @@ export const PaymentModal: React.FC = () => {
               </label>
               <select
                 value={selectedParty?.id ?? ''}
-                onChange={(e) => setPartyId(e.target.value)}
+                onChange={(e) => {
+                  setPartyId(e.target.value);
+                  setSelectedOrderId('');
+                }}
                 className="h-[42px] px-3 rounded-xl bg-surface-container-low text-on-surface font-body-md focus:outline-none focus:ring-2 focus:ring-primary-container/40"
               >
                 {activeList.map((p) => (
@@ -138,6 +164,36 @@ export const PaymentModal: React.FC = () => {
               </div>
             </div>
           </div>
+
+          {/* Link Payment to Specific Open Invoice (Customer Receipt Mode) */}
+          {mode === 'receipt' && (
+            <div className="p-3.5 rounded-xl bg-tertiary-fixed/20 border border-tertiary/20 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="font-label-md text-on-surface font-semibold flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-lg text-tertiary">receipt_long</span>
+                  <span>ربط الدفعة بفاتورة مفتوحة للعميل (اختياري)</span>
+                </label>
+                <span className="text-xs text-outline">
+                  {openCustomerOrders.length > 0
+                    ? `${openCustomerOrders.length} فاتورة غير مسددة بالكامل`
+                    : 'لا توجد فواتير مفتوحة لهذا العميل'}
+                </span>
+              </div>
+              <select
+                value={selectedOrderId}
+                onChange={(e) => handleOrderSelect(e.target.value)}
+                disabled={openCustomerOrders.length === 0}
+                className="w-full h-[42px] px-3 rounded-xl bg-surface-container-lowest text-on-surface font-body-sm focus:outline-none focus:ring-2 focus:ring-tertiary/40 disabled:opacity-60"
+              >
+                <option value="">— تحصيل عام على حساب العميل (بدون ربط بفاتورة محددة) —</option>
+                {openCustomerOrders.map(({ ord, remaining }) => (
+                  <option key={ord.id} value={ord.id}>
+                    {ord.orderNumber} ({ord.date}) — الإجمالي: {formatCurrency(ord.total)} • المتبقي: {formatCurrency(remaining)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {/* Amount + Quick Half/Full Buttons */}
           <div className="p-4 rounded-xl bg-surface-container-low/60 space-y-3">

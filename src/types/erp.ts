@@ -57,6 +57,13 @@ export interface Product {
   isPosFeatured?: boolean;
 }
 
+export interface CustomerInfo {
+  name: string;
+  phone: string;
+  governorate?: string;
+  address?: string;
+}
+
 export interface OrderItem {
   productId: string;
   sku: string;
@@ -74,6 +81,7 @@ export interface Order {
   customerId: string;
   customerName: string;
   customerPhone: string;
+  customerInfo?: CustomerInfo;
   items: OrderItem[];
   subtotal: number;
   discount: number;
@@ -85,7 +93,10 @@ export interface Order {
   trackingNumber?: string;
   shippingCost?: number;
   shippingPayer?: ShippingPayer;
+  extraExpenses?: number;
+  extraExpensesPayer?: ShippingPayer;
   depositAmount?: number;
+  paidAmount?: number;
   notes?: string;
 }
 
@@ -101,6 +112,7 @@ export interface Customer {
   creditLimit: number;
   totalPurchases: number;
   lastOrderDate: string;
+  governorate?: string;
   address: string;
   avatar?: string;
   notes?: string;
@@ -110,8 +122,10 @@ export interface Supplier {
   id: string;
   code: string;
   name: string;
+  contactPerson?: string;
   category: string;
   phone: string;
+  secondaryPhone?: string;
   email: string;
   totalSupplied: number;
   balance: number; // positive = we owe supplier (دائن)
@@ -119,7 +133,9 @@ export interface Supplier {
   paymentTerms: string;
   lastSupplyDate: string;
   status: 'نشط' | 'مراجعة';
+  governorate?: string;
   address?: string;
+  notes?: string;
 }
 
 export type ExpenseCategory =

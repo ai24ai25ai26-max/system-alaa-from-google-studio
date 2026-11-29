@@ -17,7 +17,10 @@ export const SuppliersView: React.FC = () => {
         q &&
         !s.name.toLowerCase().includes(q) &&
         !s.category.toLowerCase().includes(q) &&
-        !s.code.toLowerCase().includes(q)
+        !s.code.toLowerCase().includes(q) &&
+        !(s.contactPerson ?? '').toLowerCase().includes(q) &&
+        !(s.governorate ?? '').toLowerCase().includes(q) &&
+        !s.phone.includes(q)
       ) {
         return false;
       }
@@ -54,6 +57,14 @@ export const SuppliersView: React.FC = () => {
           >
             <span className="material-symbols-outlined text-lg">download</span>
             <span>تصدير CSV</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => openModal({ type: 'supplier-return' })}
+            className="h-[42px] px-4 rounded-xl bg-amber-500/15 text-amber-800 dark:text-amber-300 font-label-md font-bold flex items-center gap-1.5 hover:bg-amber-500/25"
+          >
+            <span className="material-symbols-outlined text-lg">assignment_return</span>
+            <span>مرتجع لمورد</span>
           </button>
           <button
             type="button"
@@ -160,10 +171,23 @@ export const SuppliersView: React.FC = () => {
                     <td className="p-3.5">
                       <div>
                         <span className="font-label-md font-bold text-on-surface block">{s.name}</span>
-                        <span className="font-mono text-xs text-outline">{s.code} • {s.phone}</span>
+                        <span className="font-mono text-xs text-outline block">
+                          {s.code} • {s.phone}
+                          {s.secondaryPhone ? ` / ${s.secondaryPhone}` : ''}
+                        </span>
+                        {(s.contactPerson || s.governorate) && (
+                          <span className="text-[11px] text-on-surface-variant block mt-0.5">
+                            {[s.contactPerson ? `المندوب: ${s.contactPerson}` : '', s.governorate]
+                              .filter(Boolean)
+                              .join(' • ')}
+                          </span>
+                        )}
                       </div>
                     </td>
-                    <td className="p-3.5 text-xs text-on-surface-variant">{s.category}</td>
+                    <td className="p-3.5 text-xs text-on-surface-variant">
+                      <span className="block">{s.notes || s.category}</span>
+                      {s.address && <span className="text-[11px] text-outline block">{s.address}</span>}
+                    </td>
                     <td className="p-3.5 font-bold text-on-surface">{formatCurrency(s.totalSupplied)}</td>
                     <td className="p-3.5 font-extrabold text-primary">{formatCurrency(s.balance)}</td>
                     <td className="p-3.5 w-44">
@@ -177,13 +201,20 @@ export const SuppliersView: React.FC = () => {
                     </td>
                     <td className="p-3.5 font-label-sm text-on-surface-variant">{s.paymentTerms}</td>
                     <td className="p-3.5 text-center">
-                      <div className="inline-flex items-center gap-1">
+                      <div className="inline-flex items-center gap-1 flex-wrap justify-center">
                         <button
                           type="button"
                           onClick={() => openModal({ type: 'supply-order', supplier: s })}
                           className="px-2.5 py-1 rounded-lg bg-tertiary-fixed hover:bg-tertiary hover:text-white text-tertiary font-label-sm font-bold transition-colors"
                         >
                           توريد
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openModal({ type: 'supplier-return', supplier: s })}
+                          className="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500 hover:text-white text-amber-800 dark:text-amber-300 font-label-sm font-bold transition-colors"
+                        >
+                          مرتجع
                         </button>
                         <button
                           type="button"
@@ -198,6 +229,14 @@ export const SuppliersView: React.FC = () => {
                           className="px-2.5 py-1 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface font-label-sm font-bold"
                         >
                           كشف
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openModal({ type: 'add-supplier', editSupplier: s })}
+                          className="p-1.5 rounded-lg hover:bg-surface-container text-outline hover:text-on-surface"
+                          title="تعديل بيانات المورد"
+                        >
+                          <span className="material-symbols-outlined text-lg">edit</span>
                         </button>
                       </div>
                     </td>
