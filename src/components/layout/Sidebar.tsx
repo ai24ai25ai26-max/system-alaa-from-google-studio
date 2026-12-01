@@ -15,7 +15,7 @@ export const Sidebar: React.FC<{ mobileOpen: boolean; onCloseMobile: () => void 
   mobileOpen,
   onCloseMobile,
 }) => {
-  const { activePath, setActivePath, products, orders, showToast } = useERP();
+  const { activePath, setActivePath, products, orders, showToast, currentUser } = useERP();
 
   const lowStockCount = products.filter((p) => p.stock <= p.minStock).length;
   const pendingOrdersCount = orders.filter((o) => o.status === 'قيد التجهيز' || o.status === 'آجل').length;
@@ -138,7 +138,7 @@ export const Sidebar: React.FC<{ mobileOpen: boolean; onCloseMobile: () => void 
               <div className="w-9 h-9 rounded-full overflow-hidden bg-surface-container-high flex items-center justify-center">
                 <SmartImage
                   src={BRAND_LOGO_URL}
-                  alt="م. أحمد السعيد"
+                  alt={currentUser.name}
                   className="w-full h-full object-cover"
                   fallbackIcon="account_circle"
                 />
@@ -146,8 +146,8 @@ export const Sidebar: React.FC<{ mobileOpen: boolean; onCloseMobile: () => void 
               <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 rounded-full ring-2 ring-surface-container-lowest" />
             </div>
             <div className="overflow-hidden">
-              <span className="font-label-md text-on-surface font-bold block truncate">م. أحمد السعيد</span>
-              <span className="font-label-sm text-outline block truncate">المدير العام (Admin)</span>
+              <span className="font-label-md text-on-surface font-bold block truncate">{currentUser.name}</span>
+              <span className="font-label-sm text-outline block truncate">{currentUser.roleLabel}</span>
             </div>
           </div>
           <button

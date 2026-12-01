@@ -36,6 +36,7 @@ export const ROLE_PRESETS: Record<RoleId, { label: string; badge: string; desc: 
       customers_credit: true,
       suppliers_pay: true,
       settings_manage: true,
+      ai_assistant: true,
     },
   },
   accountant: {
@@ -55,6 +56,7 @@ export const ROLE_PRESETS: Record<RoleId, { label: string; badge: string; desc: 
       customers_credit: true,
       suppliers_pay: true,
       settings_manage: false,
+      ai_assistant: true,
     },
   },
   warehouse: {
@@ -74,6 +76,7 @@ export const ROLE_PRESETS: Record<RoleId, { label: string; badge: string; desc: 
       customers_credit: false,
       suppliers_pay: false,
       settings_manage: false,
+      ai_assistant: false,
     },
   },
   cashier: {
@@ -93,6 +96,7 @@ export const ROLE_PRESETS: Record<RoleId, { label: string; badge: string; desc: 
       customers_credit: false,
       suppliers_pay: false,
       settings_manage: false,
+      ai_assistant: false,
     },
   },
   sales: {
@@ -112,6 +116,7 @@ export const ROLE_PRESETS: Record<RoleId, { label: string; badge: string; desc: 
       customers_credit: true,
       suppliers_pay: false,
       settings_manage: false,
+      ai_assistant: true,
     },
   },
   auditor: {
@@ -131,6 +136,7 @@ export const ROLE_PRESETS: Record<RoleId, { label: string; badge: string; desc: 
       customers_credit: false,
       suppliers_pay: false,
       settings_manage: false,
+      ai_assistant: false,
     },
   },
 };

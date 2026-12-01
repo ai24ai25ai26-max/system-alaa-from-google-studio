@@ -4,6 +4,7 @@ import { ExpenseCategory } from '../../types/erp';
 import { isValidPhone } from '../../utils/egypt';
 import { formatCurrency, getTodayIsoDate } from '../../utils/format';
 import { PhoneField } from '../common/PhoneField';
+import { AIPrefillBanner } from '../common/AIPrefillBanner';
 
 const PAYMENT_CHANNELS = [
   { id: 'acc-cash', label: 'كاش', icon: 'payments' },
@@ -12,22 +13,31 @@ const PAYMENT_CHANNELS = [
   { id: 'acc-bank', label: 'تحويل بنكي', icon: 'account_balance' },
 ];
 
+const VALID_CATEGORIES: ExpenseCategory[] = ['rent', 'salaries', 'facilities', 'shipping', 'marketing', 'petty_cash'];
+
 export const AddExpenseModal: React.FC = () => {
   const { modal, closeModal, addExpense } = useERP();
+  const prefill = modal.type === 'expense' ? modal.prefill : undefined;
 
-  const [title, setTitle] = useState('');
-  const [category, setCategory] = useState<ExpenseCategory>('petty_cash');
-  const [amount, setAmount] = useState<number>(0);
-  const [date, setDate] = useState<string>(getTodayIsoDate());
-  const [paymentSourceId, setPaymentSourceId] = useState<string>('acc-cash');
-  const [beneficiary, setBeneficiary] = useState('');
-  const [beneficiaryPhone, setBeneficiaryPhone] = useState('');
+  const [title, setTitle] = useState(prefill?.title ?? '');
+  const [category, setCategory] = useState<ExpenseCategory>(
+    prefill?.category && VALID_CATEGORIES.includes(prefill.category) ? prefill.category : 'petty_cash'
+  );
+  const [amount, setAmount] = useState<number>(Math.max(0, Number(prefill?.amount) || 0));
+  const [date, setDate] = useState<string>(prefill?.date || getTodayIsoDate());
+  const [paymentSourceId, setPaymentSourceId] = useState<string>(
+    prefill?.paymentSourceId && PAYMENT_CHANNELS.some((c) => c.id === prefill.paymentSourceId)
+      ? prefill.paymentSourceId
+      : 'acc-cash'
+  );
+  const [beneficiary, setBeneficiary] = useState(prefill?.beneficiary ?? '');
+  const [beneficiaryPhone, setBeneficiaryPhone] = useState(prefill?.beneficiaryPhone ?? '');
   const [isBeneficiaryPhoneIntl, setIsBeneficiaryPhoneIntl] = useState(false);
   const [attachmentName, setAttachmentName] = useState('');
-  const [isRecurring, setIsRecurring] = useState(false);
-  const [recurringDay, setRecurringDay] = useState('1');
-  const [startDate, setStartDate] = useState<string>(getTodayIsoDate());
-  const [notes, setNotes] = useState('');
+  const [isRecurring, setIsRecurring] = useState(Boolean(prefill?.isRecurring));
+  const [recurringDay, setRecurringDay] = useState(prefill?.recurringDay || '1');
+  const [startDate, setStartDate] = useState<string>(prefill?.date || getTodayIsoDate());
+  const [notes, setNotes] = useState(prefill?.notes ?? '');
 
   if (modal.type !== 'expense') return null;
 
@@ -94,6 +104,7 @@ export const AddExpenseModal: React.FC = () => {
           }}
           className="p-6 overflow-y-auto space-y-5"
         >
+          <AIPrefillBanner visible={Boolean(prefill)} />
           <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
             <div className="md:col-span-7 flex flex-col gap-1.5">
               <label className="font-label-md text-on-surface font-semibold flex items-center justify-between">

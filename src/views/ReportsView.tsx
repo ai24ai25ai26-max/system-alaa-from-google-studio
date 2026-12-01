@@ -14,7 +14,7 @@ const EXPENSE_CHART_META: Record<ExpenseCategory, { label: string; color: string
 };
 
 export const ReportsView: React.FC = () => {
-  const { orders, products, expenses, recurringRules, setIsAiOpen, showToast } = useERP();
+  const { orders, products, expenses, recurringRules, setIsAiOpen, canUseAI, showToast } = useERP();
   const [period, setPeriod] = useState<'all' | 'this_month' | 'may_2025'>('all');
   const [granularity, setGranularity] = useState<'daily' | 'weekly' | 'monthly'>('monthly');
 
@@ -414,14 +414,16 @@ export const ReportsView: React.FC = () => {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setIsAiOpen(true)}
-            className="w-full h-[42px] rounded-xl bg-primary-container text-on-primary font-label-md font-bold shadow-md hover:brightness-105 flex items-center justify-center gap-2"
-          >
-            <span className="material-symbols-outlined text-lg">auto_awesome</span>
-            <span>تحليل الأرباح بالذكاء الاصطناعي</span>
-          </button>
+          {canUseAI && (
+            <button
+              type="button"
+              onClick={() => setIsAiOpen(true)}
+              className="w-full h-[42px] rounded-xl bg-primary-container text-on-primary font-label-md font-bold shadow-md hover:brightness-105 flex items-center justify-center gap-2"
+            >
+              <span className="material-symbols-outlined text-lg">auto_awesome</span>
+              <span>تحليل الأرباح بالذكاء الاصطناعي</span>
+            </button>
+          )}
         </div>
       </div>
 

@@ -4,23 +4,62 @@ import { formatCurrency, getProfitMarginPct } from '../../utils/format';
 import { SmartImage } from '../common/SmartImage';
 import { INITIAL_PRODUCTS } from '../../data/seedData';
 import { PhoneField } from '../common/PhoneField';
+import { AIPrefillBanner } from '../common/AIPrefillBanner';
 import { isValidPhone, normalizeEgyptPhone } from '../../utils/egypt';
+
+const PRODUCT_CATEGORIES = ['مشروبات ومأكولات', 'إلكترونيات', 'إكسسوارات', 'عطور', 'ملابس', 'مستلزمات'];
+const PRODUCT_UNITS = ['قطعة', 'علبة', 'كيلوجرام', 'زجاجة'];
 
 export const AddProductModal: React.FC = () => {
   const { modal, closeModal, suppliers, addProduct, updateProduct, addSupplier, showToast } = useERP();
   const editing = modal.type === 'product' ? modal.editProduct ?? null : null;
+  const prefill = modal.type === 'product' ? modal.prefill : undefined;
 
-  const [name, setName] = useState(editing?.name ?? '');
-  const [category, setCategory] = useState(editing?.category ?? 'مشروبات ومأكولات');
-  const [barcode, setBarcode] = useState(editing?.barcode ?? '6221004901234');
-  const [sku, setSku] = useState(editing?.sku ?? `SKU-${Math.floor(90000 + Math.random() * 9000)}`);
-  const [unit, setUnit] = useState(editing?.unit ?? 'قطعة');
-  const [costPrice, setCostPrice] = useState(editing?.costPrice ?? 50);
-  const [sellPrice, setSellPrice] = useState(editing?.sellPrice ?? 70);
-  const [wholesalePrice, setWholesalePrice] = useState(editing?.wholesalePrice ?? 62);
-  const [stock, setStock] = useState(editing?.stock ?? 50);
-  const [minStock, setMinStock] = useState(editing?.minStock ?? 10);
-  const [supplierId, setSupplierId] = useState(editing?.supplierId ?? suppliers[0]?.id ?? 'sup-1');
+  const matchedSup =
+    (prefill?.supplierId ? suppliers.find((s) => s.id === prefill.supplierId) : undefined) ??
+    (prefill?.supplierName
+      ? suppliers.find(
+          (s) =>
+            s.name.toLowerCase().includes(prefill.supplierName!.trim().toLowerCase()) ||
+            prefill.supplierName!.trim().toLowerCase().includes(s.name.toLowerCase())
+        )
+      : undefined);
+
+  const [name, setName] = useState(editing?.name ?? prefill?.name ?? '');
+  const [category, setCategory] = useState(
+    editing?.category ??
+      (prefill?.category && PRODUCT_CATEGORIES.includes(prefill.category) ? prefill.category : 'مشروبات ومأكولات')
+  );
+  const [barcode, setBarcode] = useState(editing?.barcode ?? prefill?.barcode ?? '6221004901234');
+  const [sku, setSku] = useState(
+    editing?.sku ?? prefill?.sku ?? `SKU-${Math.floor(90000 + Math.random() * 9000)}`
+  );
+  const [unit, setUnit] = useState(
+    editing?.unit ?? (prefill?.unit && PRODUCT_UNITS.includes(prefill.unit) ? prefill.unit : 'قطعة')
+  );
+  const [costPrice, setCostPrice] = useState(
+    editing?.costPrice ?? (prefill?.costPrice !== undefined ? Math.max(0, prefill.costPrice) : 50)
+  );
+  const [sellPrice, setSellPrice] = useState(
+    editing?.sellPrice ?? (prefill?.sellPrice !== undefined ? Math.max(0, prefill.sellPrice) : 70)
+  );
+  const [wholesalePrice, setWholesalePrice] = useState(
+    editing?.wholesalePrice ??
+      (prefill?.wholesalePrice !== undefined
+        ? Math.max(0, prefill.wholesalePrice)
+        : prefill?.sellPrice !== undefined
+        ? Math.max(0, prefill.sellPrice)
+        : 62)
+  );
+  const [stock, setStock] = useState(
+    editing?.stock ?? (prefill?.stock !== undefined ? Math.max(0, prefill.stock) : 50)
+  );
+  const [minStock, setMinStock] = useState(
+    editing?.minStock ?? (prefill?.minStock !== undefined ? Math.max(0, prefill.minStock) : 10)
+  );
+  const [supplierId, setSupplierId] = useState(
+    editing?.supplierId ?? matchedSup?.id ?? suppliers[0]?.id ?? 'sup-1'
+  );
 
   // Inline quick add supplier state
   const [showNewSupplier, setShowNewSupplier] = useState(false);
@@ -127,6 +166,7 @@ export const AddProductModal: React.FC = () => {
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-5 overflow-y-auto">
+          <AIPrefillBanner visible={Boolean(prefill)} />
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="flex flex-col gap-1.5 md:col-span-2">
               <label className="font-label-md text-on-surface font-semibold">اسم المنتج *</label>
@@ -373,12 +413,37 @@ export const AddProductModal: React.FC = () => {
 
 export const StockAuditModal: React.FC = () => {
   const { modal, closeModal, products, adjustStock } = useERP();
-  const initialProd = modal.type === 'stock-audit' && modal.product ? modal.product : products[7] ?? products[0];
+  const prefill = modal.type === 'stock-audit' ? modal.prefill : undefined;
+  const matchedProd =
+    (prefill?.productId ? products.find((p) => p.id === prefill.productId) : undefined) ??
+    (prefill?.productName
+      ? products.find(
+          (p) =>
+            p.name.toLowerCase().includes(prefill.productName!.trim().toLowerCase()) ||
+            prefill.productName!.trim().toLowerCase().includes(p.name.toLowerCase())
+        )
+      : undefined);
+  const initialProd =
+    matchedProd ?? (modal.type === 'stock-audit' && modal.product ? modal.product : products[7] ?? products[0]);
+
+  const derivedFromActual = (() => {
+    if (prefill?.actualStock !== undefined && initialProd) {
+      const delta = prefill.actualStock - initialProd.stock;
+      return {
+        adjustType: (delta >= 0 ? 'add' : 'deduct') as 'add' | 'deduct',
+        qty: Math.max(1, Math.abs(delta)),
+      };
+    }
+    return {
+      adjustType: (prefill?.adjustType === 'deduct' ? 'deduct' : 'add') as 'add' | 'deduct',
+      qty: prefill?.qty && prefill.qty > 0 ? prefill.qty : 10,
+    };
+  })();
 
   const [selectedId, setSelectedId] = useState(initialProd?.id ?? '');
-  const [adjustType, setAdjustType] = useState<'add' | 'deduct'>('add');
-  const [qty, setQty] = useState(10);
-  const [reason, setReason] = useState('استلام بضاعة جديدة للمخزن');
+  const [adjustType, setAdjustType] = useState<'add' | 'deduct'>(derivedFromActual.adjustType);
+  const [qty, setQty] = useState(derivedFromActual.qty);
+  const [reason, setReason] = useState(prefill?.reason ?? 'استلام بضاعة جديدة للمخزن');
 
   if (modal.type !== 'stock-audit') return null;
 
@@ -413,6 +478,8 @@ export const StockAuditModal: React.FC = () => {
             <span className="material-symbols-outlined text-lg">close</span>
           </button>
         </div>
+
+        <AIPrefillBanner visible={Boolean(prefill)} />
 
         <select
           value={activeProd.id}

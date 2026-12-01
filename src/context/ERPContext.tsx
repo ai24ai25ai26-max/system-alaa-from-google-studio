@@ -1,26 +1,40 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
+import type { Session } from '@supabase/supabase-js';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { ERPSyncPayload, fetchAllERPFromSupabase, syncPayloadToSupabase } from '../services/supabaseSync';
 import {
+  AIPrefillAction,
   AppNotification,
   CompanySettings,
   Customer,
   CustomerInfo,
+  CustomerPrefill,
   Expense,
   ExpenseCategory,
+  ExpensePrefill,
   LedgerEntry,
   NavPath,
   Order,
   OrderItem,
+  OrderPrefill,
   OrderStatus,
   PaymentMethod,
+  PaymentPrefill,
   Product,
+  ProductPrefill,
   RecurringExpenseRule,
   ShippingCompany,
   ShippingPayer,
+  StockAuditPrefill,
   Supplier,
+  SupplierPrefill,
+  SupplierReturnPrefill,
+  SupplyOrderPrefill,
   ToastMessage,
   TreasuryAccount,
   TreasuryTransaction,
   UserAccount,
+  UserPrefill,
 } from '../types/erp';
 import {
   INITIAL_CUSTOMERS,
@@ -35,6 +49,7 @@ import {
   INITIAL_TRANSACTIONS,
   INITIAL_TREASURY_ACCOUNTS,
   INITIAL_USERS,
+  ROLE_PRESETS,
 } from '../data/seedData';
 import { getCurrentTimeAr, getOrderPaidAmount, getTodayIsoDate } from '../utils/format';
 import { downloadJsonBackup, parseAndNormalizeBackup, ParsedBackupResult } from '../utils/backupJson';
@@ -52,6 +67,7 @@ interface ERPState {
   transactions: TreasuryTransaction[];
   ledgerEntries: LedgerEntry[];
   users: UserAccount[];
+  currentUserId: string;
   notifications: AppNotification[];
   settings: CompanySettings;
   isDark: boolean;
@@ -60,20 +76,20 @@ interface ERPState {
 
 export type ModalState =
   | { type: 'none' }
-  | { type: 'order'; editOrder?: Order | null }
+  | { type: 'order'; editOrder?: Order | null; prefill?: OrderPrefill }
   | { type: 'order-detail'; order: Order }
   | { type: 'statement'; partyType: 'customer' | 'supplier'; partyId: string }
-  | { type: 'payment'; mode: 'receipt' | 'disbursement'; partyId?: string }
-  | { type: 'expense' }
+  | { type: 'payment'; mode: 'receipt' | 'disbursement'; partyId?: string; prefill?: PaymentPrefill }
+  | { type: 'expense'; prefill?: ExpensePrefill }
   | { type: 'transfer'; fromId?: string; toId?: string }
-  | { type: 'user'; editUser?: UserAccount | null }
-  | { type: 'product'; editProduct?: Product | null }
-  | { type: 'stock-audit'; product?: Product | null }
+  | { type: 'user'; editUser?: UserAccount | null; prefill?: UserPrefill }
+  | { type: 'product'; editProduct?: Product | null; prefill?: ProductPrefill }
+  | { type: 'stock-audit'; product?: Product | null; prefill?: StockAuditPrefill }
   | { type: 'barcode-batch'; productIds?: string[] }
-  | { type: 'add-customer'; editCustomer?: Customer | null }
-  | { type: 'add-supplier'; editSupplier?: Supplier | null }
-  | { type: 'supply-order'; supplier?: Supplier | null }
-  | { type: 'supplier-return'; supplier?: Supplier | null };
+  | { type: 'add-customer'; editCustomer?: Customer | null; prefill?: CustomerPrefill }
+  | { type: 'add-supplier'; editSupplier?: Supplier | null; prefill?: SupplierPrefill }
+  | { type: 'supply-order'; supplier?: Supplier | null; prefill?: SupplyOrderPrefill }
+  | { type: 'supplier-return'; supplier?: Supplier | null; prefill?: SupplierReturnPrefill };
 
 interface CreateOrderInput {
   customerId: string;
@@ -142,9 +158,14 @@ interface TransferFundsInput {
 }
 
 interface ERPContextValue extends ERPState {
+  currentUser: UserAccount;
+  canUseAI: boolean;
+  switchCurrentUser: (userId: string) => void;
+  executeAIPrefill: (action: AIPrefillAction) => void;
   activePath: NavPath;
   setActivePath: (path: NavPath) => void;
   modal: ModalState;
+  modalNonce: number;
   openModal: (modal: ModalState) => void;
   closeModal: () => void;
   isSearchOpen: boolean;
@@ -183,6 +204,14 @@ interface ERPContextValue extends ERPState {
   updateSettings: (partial: Partial<CompanySettings>) => void;
   exportJsonBackup: () => void;
   importJsonBackup: (rawJsonText: string, mode?: 'replace' | 'merge') => ParsedBackupResult;
+  supabaseConfigured: boolean;
+  supabaseUserEmail: string | null;
+  isSupabaseSyncing: boolean;
+  signInSupabase: (email: string, password: string) => Promise<boolean>;
+  signUpSupabase: (email: string, password: string) => Promise<boolean>;
+  signOutSupabase: () => Promise<void>;
+  pullFromSupabase: () => Promise<void>;
+  pushAllToSupabase: () => Promise<void>;
 }
 
 const DEFAULT_STATE: ERPState = {
@@ -196,20 +225,42 @@ const DEFAULT_STATE: ERPState = {
   transactions: INITIAL_TRANSACTIONS,
   ledgerEntries: INITIAL_LEDGER_ENTRIES,
   users: INITIAL_USERS,
+  currentUserId: INITIAL_USERS[0].id,
   notifications: INITIAL_NOTIFICATIONS,
   settings: INITIAL_SETTINGS,
   isDark: false,
   isDemoMode: true,
 };
 
+function normalizeUserPermissionsList(users: UserAccount[]): UserAccount[] {
+  return users.map((u) => {
+    const preset = ROLE_PRESETS[u.roleId] ?? ROLE_PRESETS.cashier;
+    return {
+      ...u,
+      permissions: {
+        ...preset.permissions,
+        ...(u.permissions ?? {}),
+        ai_assistant: u.permissions?.ai_assistant ?? preset.permissions.ai_assistant,
+      },
+    };
+  });
+}
+
 function loadInitialState(): ERPState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_STATE;
     const parsed = JSON.parse(raw) as Partial<ERPState>;
+    const normalizedUsers = normalizeUserPermissionsList(parsed.users ?? INITIAL_USERS);
+    const validCurrentUserId =
+      parsed.currentUserId && normalizedUsers.some((u) => u.id === parsed.currentUserId)
+        ? parsed.currentUserId
+        : normalizedUsers[0]?.id ?? DEFAULT_STATE.currentUserId;
     return {
       ...DEFAULT_STATE,
       ...parsed,
+      users: normalizedUsers,
+      currentUserId: validCurrentUserId,
       recurringRules: parsed.recurringRules ?? INITIAL_RECURRING_RULES,
       settings: { ...INITIAL_SETTINGS, ...(parsed.settings ?? {}), currency: 'ج.م (EGP)' },
     };
@@ -317,9 +368,27 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [activePath, setActivePath] = useState<NavPath>('dashboard');
   const [modal, setModal] = useState<ModalState>({ type: 'none' });
+  const [modalNonce, setModalNonce] = useState(0);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [isAiOpen, setIsAiOpen] = useState(false);
+  const [isAiOpen, setIsAiOpenState] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [supabaseSession, setSupabaseSession] = useState<Session | null>(null);
+  const [isSupabaseSyncing, setIsSupabaseSyncing] = useState(false);
+  const pendingSyncKeysRef = useRef<Set<keyof ERPSyncPayload>>(new Set());
+
+  const currentUser = state.users.find((u) => u.id === state.currentUserId) ?? state.users[0] ?? INITIAL_USERS[0];
+  const canUseAI = Boolean(
+    currentUser &&
+      currentUser.status === 'active' &&
+      (currentUser.permissions?.ai_assistant ?? ROLE_PRESETS[currentUser.roleId]?.permissions.ai_assistant)
+  );
+
+  const markDirty = useCallback((keys: (keyof ERPSyncPayload)[]) => {
+    if (!isSupabaseConfigured) return;
+    for (const key of keys) {
+      pendingSyncKeysRef.current.add(key);
+    }
+  }, []);
 
   useEffect(() => {
     try {
@@ -362,8 +431,126 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     []
   );
 
-  const openModal = useCallback((m: ModalState) => setModal(m), []);
+  const openModal = useCallback((m: ModalState) => {
+    setModalNonce((n) => n + 1);
+    setModal(m);
+  }, []);
   const closeModal = useCallback(() => setModal({ type: 'none' }), []);
+
+  const setIsAiOpen = useCallback(
+    (open: boolean) => {
+      if (open && !canUseAI) {
+        showToast(
+          'صلاحية المساعد الذكي غير متاحة',
+          `الحساب الحالي (${currentUser?.name ?? 'المستخدم'}) لا يملك صلاحية استخدام المساعد الذكي`,
+          'warning'
+        );
+        setIsAiOpenState(false);
+        return;
+      }
+      setIsAiOpenState(open);
+    },
+    [canUseAI, currentUser?.name, showToast]
+  );
+
+  const switchCurrentUser = useCallback(
+    (userId: string) => {
+      const target = state.users.find((u) => u.id === userId);
+      if (!target) return;
+      setState((prev) => ({
+        ...prev,
+        currentUserId: userId,
+        users: prev.users.map((u) => (u.id === userId ? { ...u, lastActive: 'متصل الآن' } : u)),
+      }));
+      const targetCanAI =
+        target.status === 'active' &&
+        (target.permissions?.ai_assistant ?? ROLE_PRESETS[target.roleId]?.permissions.ai_assistant ?? false);
+      if (!targetCanAI) {
+        setIsAiOpenState(false);
+      }
+      showToast(
+        `تم التبديل إلى: ${target.name}`,
+        targetCanAI
+          ? `${target.roleLabel} — المساعد الذكي مُفعّل`
+          : `${target.roleLabel} — بدون صلاحية المساعد الذكي`,
+        target.status === 'active' ? 'info' : 'warning'
+      );
+    },
+    [state.users, showToast]
+  );
+
+  const executeAIPrefill = useCallback(
+    (action: AIPrefillAction) => {
+      if (!canUseAI) {
+        showToast('صلاحية غير متاحة', 'هذا الحساب غير مصرح له باستخدام المساعد الذكي', 'warning');
+        return;
+      }
+
+      setIsAiOpenState(false);
+
+      switch (action.type) {
+        case 'prepare_sales_order':
+          setActivePath('orders-sales');
+          openModal({ type: 'order', prefill: action.args });
+          showToast('تم فتح نموذج الطلب الجديد', 'راجع البيانات المعبأة تلقائياً واضغط حفظ للتأكيد', 'info');
+          break;
+        case 'prepare_expense':
+          setActivePath('expenses');
+          openModal({ type: 'expense', prefill: action.args });
+          showToast('تم فتح نموذج المصروف', 'راجع البيانات المعبأة تلقائياً واضغط حفظ للتأكيد', 'info');
+          break;
+        case 'prepare_payment':
+          setActivePath('treasury');
+          openModal({
+            type: 'payment',
+            mode: action.args.mode === 'disbursement' ? 'disbursement' : 'receipt',
+            partyId: action.args.partyId,
+            prefill: action.args,
+          });
+          showToast('تم فتح إيصال الدفع / التحصيل', 'راجع البيانات المعبأة تلقائياً واضغط حفظ للتأكيد', 'info');
+          break;
+        case 'prepare_customer':
+          setActivePath('customers');
+          openModal({ type: 'add-customer', prefill: action.args });
+          showToast('تم فتح بطاقة العميل الجديد', 'راجع البيانات المعبأة تلقائياً واضغط حفظ للتأكيد', 'info');
+          break;
+        case 'prepare_supplier':
+          setActivePath('suppliers');
+          openModal({ type: 'add-supplier', prefill: action.args });
+          showToast('تم فتح بطاقة المورد الجديد', 'راجع البيانات المعبأة تلقائياً واضغط حفظ للتأكيد', 'info');
+          break;
+        case 'prepare_supply_order':
+          setActivePath('suppliers');
+          openModal({ type: 'supply-order', prefill: action.args });
+          showToast('تم فتح فاتورة الشراء من المورد', 'راجع البيانات المعبأة تلقائياً واضغط حفظ للتأكيد', 'info');
+          break;
+        case 'prepare_supplier_return':
+          setActivePath('suppliers');
+          openModal({ type: 'supplier-return', prefill: action.args });
+          showToast('تم فتح نموذج مرتجع المورد', 'راجع البيانات المعبأة تلقائياً واضغط حفظ للتأكيد', 'info');
+          break;
+        case 'prepare_product':
+          setActivePath('inventory');
+          openModal({ type: 'product', prefill: action.args });
+          showToast('تم فتح بطاقة الصنف الجديد', 'راجع البيانات المعبأة تلقائياً واضغط حفظ للتأكيد', 'info');
+          break;
+        case 'prepare_stock_audit':
+          setActivePath('inventory');
+          openModal({ type: 'stock-audit', prefill: action.args });
+          showToast('تم فتح نموذج تعديل المخزون', 'راجع البيانات المعبأة تلقائياً واضغط حفظ للتأكيد', 'info');
+          break;
+        case 'prepare_user':
+          setActivePath('user-management');
+          openModal({ type: 'user', prefill: action.args });
+          showToast('تم فتح نموذج إضافة الموظف', 'راجع البيانات المعبأة تلقائياً واضغط حفظ للتأكيد', 'info');
+          break;
+        case 'navigate_to_view':
+          setActivePath(action.args.targetView);
+          break;
+      }
+    },
+    [canUseAI, openModal, showToast]
+  );
 
   const toggleDark = useCallback(() => {
     setState((prev) => ({ ...prev, isDark: !prev.isDark }));
@@ -385,14 +572,16 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       notifications: prev.notifications.map((n) => ({ ...n, read: true })),
     }));
-  }, []);
+    markDirty(['notifications']);
+  }, [markDirty]);
 
   const markNotificationRead = useCallback((id: string) => {
     setState((prev) => ({
       ...prev,
       notifications: prev.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)),
     }));
-  }, []);
+    markDirty(['notifications']);
+  }, [markDirty]);
 
   const mapPaymentToAccountId = (method: PaymentMethod): string => {
     switch (method) {
@@ -602,13 +791,15 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
       });
 
+      markDirty(['products', 'customers', 'treasuryAccounts', 'transactions', 'ledgerEntries', 'orders']);
+
       showToast(
         `تم إصدار الفاتورة ${orderNum} بنجاح`,
         `الصافي ${total.toLocaleString('en-US')} ج.م — تم تحديث المخزون والخزينة`
       );
       return newOrder;
     },
-    [state.customers, state.products, showToast]
+    [state.customers, state.products, showToast, markDirty]
   );
 
   const updateOrderStatus = useCallback(
@@ -748,6 +939,8 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
       });
 
+      markDirty(['products', 'customers', 'treasuryAccounts', 'transactions', 'ledgerEntries', 'orders']);
+
       if (status === 'مكتمل' && remainingUnpaid > 0) {
         showToast(
           `تم تسليم الطلب ${targetOrder.orderNumber} وتحصيل المتبقي`,
@@ -763,17 +956,18 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         showToast('تم تحديث حالة الطلب والشحن', `الحالة الجديدة: ${status}`, 'info');
       }
     },
-    [state.orders, showToast]
+    [state.orders, showToast, markDirty]
   );
 
   const addProduct = useCallback(
     (product: Omit<Product, 'id'>): Product => {
       const created: Product = { ...product, id: `prd-${Date.now()}` };
       setState((prev) => ({ ...prev, products: [created, ...prev.products] }));
+      markDirty(['products']);
       showToast('تم حفظ الصنف بنجاح', `${created.name} (${created.sku})`);
       return created;
     },
-    [showToast]
+    [showToast, markDirty]
   );
 
   const updateProduct = useCallback(
@@ -782,9 +976,10 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ...prev,
         products: prev.products.map((p) => (p.id === product.id ? product : p)),
       }));
+      markDirty(['products']);
       showToast('تم تحديث بيانات الصنف', product.name);
     },
-    [showToast]
+    [showToast, markDirty]
   );
 
   const adjustStock = useCallback(
@@ -795,12 +990,13 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           p.id === productId ? { ...p, stock: Math.max(0, p.stock + delta) } : p
         ),
       }));
+      markDirty(['products']);
       showToast(
         'تم حفظ تعديل كمية المخزون',
         `${delta >= 0 ? `+${delta}` : delta} قطعة — ${reason || 'تعديل كمية'}`
       );
     },
-    [showToast]
+    [showToast, markDirty]
   );
 
   const addCustomer = useCallback(
@@ -813,10 +1009,11 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         lastOrderDate: getTodayIsoDate(),
       };
       setState((prev) => ({ ...prev, customers: [created, ...prev.customers] }));
+      markDirty(['customers']);
       showToast('تم تسجيل العميل بنجاح', `${created.name} (${created.code})`);
       return created;
     },
-    [showToast]
+    [showToast, markDirty]
   );
 
   const updateCustomer = useCallback(
@@ -825,9 +1022,10 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ...prev,
         customers: prev.customers.map((c) => (c.id === customer.id ? customer : c)),
       }));
+      markDirty(['customers']);
       showToast('تم تحديث بيانات العميل', customer.name);
     },
-    [showToast]
+    [showToast, markDirty]
   );
 
   const addSupplier = useCallback(
@@ -840,10 +1038,11 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         lastSupplyDate: getTodayIsoDate(),
       };
       setState((prev) => ({ ...prev, suppliers: [created, ...prev.suppliers] }));
+      markDirty(['suppliers']);
       showToast('تمت إضافة المورد بنجاح', created.name);
       return created;
     },
-    [showToast]
+    [showToast, markDirty]
   );
 
   const updateSupplier = useCallback(
@@ -852,9 +1051,10 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ...prev,
         suppliers: prev.suppliers.map((s) => (s.id === supplier.id ? supplier : s)),
       }));
+      markDirty(['suppliers']);
       showToast('تم تحديث بيانات المورد', supplier.name);
     },
-    [showToast]
+    [showToast, markDirty]
   );
 
   const recordSupplyPurchase = useCallback(
@@ -932,9 +1132,10 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ledgerEntries: updatedLedger,
         };
       });
+      markDirty(['suppliers', 'treasuryAccounts', 'transactions', 'ledgerEntries']);
       showToast('تم تسجيل فاتورة التوريد بنجاح', `قيمة التوريد ${amount.toLocaleString('en-US')} ج.م`);
     },
-    [showToast]
+    [showToast, markDirty]
   );
 
   const recordSupplierReturn = useCallback(
@@ -1020,6 +1221,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
       });
 
+      markDirty(['products', 'suppliers', 'treasuryAccounts', 'transactions', 'ledgerEntries']);
       showToast(
         'تم تسجيل مرتجع المورد بنجاح',
         input.refundType === 'cash'
@@ -1027,7 +1229,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           : `تم خصم ${totalReturn.toLocaleString('en-US')} ج.م من مستحقات المورد وتحديث المخزون`
       );
     },
-    [showToast]
+    [showToast, markDirty]
   );
 
   const recordPayment = useCallback(
@@ -1127,12 +1329,13 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
       });
 
+      markDirty(['orders', 'customers', 'suppliers', 'treasuryAccounts', 'transactions', 'ledgerEntries']);
       showToast(
         input.mode === 'receipt' ? 'تم استلام الفلوس وتحديث الحساب' : 'تم تسجيل الدفعة للمورد بنجاح',
         `المبلغ: ${input.amount.toLocaleString('en-US')} ج.م`
       );
     },
-    [showToast]
+    [showToast, markDirty]
   );
 
   const addExpense = useCallback(
@@ -1218,12 +1421,13 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
       });
 
+      markDirty(['expenses', 'recurringRules', 'treasuryAccounts', 'transactions']);
       showToast(
         input.isRecurring ? 'تم حفظ المصروف وتثبيته شهرياً' : 'تم تسجيل المصروف بنجاح',
         `تم خصم ${input.amount.toLocaleString('en-US')} ج.م من الخزينة (${sourceLabel})`
       );
     },
-    [state.treasuryAccounts, showToast]
+    [state.treasuryAccounts, showToast, markDirty]
   );
 
   const updateRecurringRule = useCallback(
@@ -1240,12 +1444,13 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             : r
         ),
       }));
+      markDirty(['recurringRules']);
       showToast(
         'تم تحديث قيمة المصروف الشهري للأشهر الجاية',
         `المبلغ الجديد ${baseAmount.toLocaleString('en-US')} ج.م — المصاريف القديمة زي ما هي`
       );
     },
-    [showToast]
+    [showToast, markDirty]
   );
 
   const toggleRecurringRule = useCallback(
@@ -1256,9 +1461,10 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           r.id === ruleId ? { ...r, isActive: !r.isActive } : r
         ),
       }));
+      markDirty(['recurringRules']);
       showToast('تم تحديث حالة المصروف الشهري', 'تم حفظ التعديل بنجاح', 'info');
     },
-    [showToast]
+    [showToast, markDirty]
   );
 
   const runDueRecurringExpenses = useCallback(
@@ -1277,6 +1483,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
 
       if (generated > 0) {
+        markDirty(['recurringRules', 'expenses', 'treasuryAccounts', 'transactions']);
         showToast(
           `تم تسجيل ${generated} مصاريف شهرية ثابتة`,
           `تم إضافتها لشهر ${targetKey} وخصمها من الخزينة`
@@ -1286,7 +1493,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       return generated;
     },
-    [showToast]
+    [showToast, markDirty]
   );
 
   const transferFunds = useCallback(
@@ -1344,12 +1551,13 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
       });
 
+      markDirty(['treasuryAccounts', 'transactions']);
       showToast(
         `تم التحويل بنجاح (${voucher})`,
         `تم تحويل ${input.amount.toLocaleString('en-US')} ج.م بنجاح`
       );
     },
-    [showToast]
+    [showToast, markDirty]
   );
 
   const adjustTreasuryBalance = useCallback(
@@ -1389,12 +1597,13 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
       });
 
+      markDirty(['treasuryAccounts', 'transactions']);
       showToast(
         'تم تعديل رصيد الخزينة بنجاح',
         `الرصيد الحالي في الخزينة: ${target.toLocaleString('en-US')} ج.م`
       );
     },
-    [showToast]
+    [showToast, markDirty]
   );
 
   const addUser = useCallback(
@@ -1405,9 +1614,10 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         lastActive: 'تمت الإضافة الآن',
       };
       setState((prev) => ({ ...prev, users: [created, ...prev.users] }));
+      markDirty(['users']);
       showToast('تم إنشاء حساب الموظف بنجاح', `${created.name} — ${created.roleLabel}`);
     },
-    [showToast]
+    [showToast, markDirty]
   );
 
   const updateUser = useCallback(
@@ -1416,9 +1626,10 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ...prev,
         users: prev.users.map((u) => (u.id === user.id ? user : u)),
       }));
+      markDirty(['users']);
       showToast('تم تحديث صلاحيات المستخدم', user.name);
     },
-    [showToast]
+    [showToast, markDirty]
   );
 
   const toggleUserStatus = useCallback(
@@ -1429,9 +1640,10 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           u.id === userId ? { ...u, status: u.status === 'active' ? 'suspended' : 'active' } : u
         ),
       }));
+      markDirty(['users']);
       showToast('تم تحديث حالة الحساب', 'تم تطبيق حالة الصلاحية فوراً', 'info');
     },
-    [showToast]
+    [showToast, markDirty]
   );
 
   const updateSettings = useCallback(
@@ -1440,9 +1652,10 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ...prev,
         settings: { ...prev.settings, ...partial, currency: 'ج.م (EGP)' },
       }));
+      markDirty(['settings']);
       showToast('تم حفظ إعدادات النظام', 'تم تطبيق التغييرات على كافة الفروع');
     },
-    [showToast]
+    [showToast, markDirty]
   );
 
   const exportJsonBackup = useCallback(() => {
@@ -1489,9 +1702,23 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         treasuryAccounts: parsed.data.treasuryAccounts ?? prev.treasuryAccounts,
         transactions: mergeById(parsed.data.transactions, prev.transactions),
         ledgerEntries: mergeById(parsed.data.ledgerEntries, prev.ledgerEntries),
-        users: mergeById(parsed.data.users, prev.users),
+        users: parsed.data.users ? normalizeUserPermissionsList(mergeById(parsed.data.users, prev.users)) : prev.users,
         settings: parsed.data.settings ? { ...prev.settings, ...parsed.data.settings, currency: 'ج.م (EGP)' } : prev.settings,
       }));
+
+      markDirty([
+        'products',
+        'orders',
+        'customers',
+        'suppliers',
+        'expenses',
+        'recurringRules',
+        'treasuryAccounts',
+        'transactions',
+        'ledgerEntries',
+        'users',
+        'settings',
+      ]);
 
       showToast(
         `تم استيراد ${parsed.summary.productsCount} منتج، ${parsed.summary.ordersCount} طلب، ${parsed.summary.customersCount} عميل بنجاح`,
@@ -1502,16 +1729,221 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       return parsed;
     },
-    [state.settings, showToast]
+    [state.settings, showToast, markDirty]
   );
+
+  const pullFromSupabase = useCallback(async () => {
+    if (!isSupabaseConfigured || !supabase || !supabaseSession) return;
+    setIsSupabaseSyncing(true);
+    try {
+      const res = await fetchAllERPFromSupabase();
+      if (res.isEmpty) {
+        showToast(
+          'قاعدة Supabase فارغة حالياً',
+          'اضغط "رفع البيانات الحالية إلى Supabase" لترحيل بياناتك',
+          'info'
+        );
+        return;
+      }
+      setState((prev) => {
+        const nextUsers = res.data.users
+          ? normalizeUserPermissionsList(res.data.users)
+          : prev.users;
+        const matchedEmail = supabaseSession.user?.email?.toLowerCase();
+        const matchedUser = matchedEmail
+          ? nextUsers.find((u) => u.email.toLowerCase() === matchedEmail)
+          : undefined;
+        return {
+          ...prev,
+          products: res.data.products ?? prev.products,
+          orders: res.data.orders ?? prev.orders,
+          customers: res.data.customers ?? prev.customers,
+          suppliers: res.data.suppliers ?? prev.suppliers,
+          expenses: res.data.expenses ?? prev.expenses,
+          recurringRules: res.data.recurringRules ?? prev.recurringRules,
+          treasuryAccounts: res.data.treasuryAccounts ?? prev.treasuryAccounts,
+          transactions: res.data.transactions ?? prev.transactions,
+          ledgerEntries: res.data.ledgerEntries ?? prev.ledgerEntries,
+          users: nextUsers,
+          currentUserId: matchedUser ? matchedUser.id : prev.currentUserId,
+          notifications: res.data.notifications ?? prev.notifications,
+          settings: res.data.settings
+            ? { ...prev.settings, ...res.data.settings, currency: 'ج.م (EGP)' }
+            : prev.settings,
+        };
+      });
+      showToast('تمت مزامنة البيانات من Supabase', 'جميع السجلات محدثة من القاعدة السحابية');
+    } catch (err) {
+      showToast(
+        'تعذر سحب البيانات من Supabase',
+        err instanceof Error ? err.message : 'تأكد من تشغيل schema.sql في SQL Editor',
+        'error'
+      );
+    } finally {
+      setIsSupabaseSyncing(false);
+    }
+  }, [supabaseSession, showToast]);
+
+  const pushAllToSupabase = useCallback(async () => {
+    if (!isSupabaseConfigured || !supabase || !supabaseSession) return;
+    setIsSupabaseSyncing(true);
+    try {
+      await syncPayloadToSupabase({
+        products: state.products,
+        orders: state.orders,
+        customers: state.customers,
+        suppliers: state.suppliers,
+        expenses: state.expenses,
+        recurringRules: state.recurringRules,
+        treasuryAccounts: state.treasuryAccounts,
+        transactions: state.transactions,
+        ledgerEntries: state.ledgerEntries,
+        users: state.users,
+        notifications: state.notifications,
+        settings: state.settings,
+      });
+      pendingSyncKeysRef.current.clear();
+      showToast('تم رفع كامل قاعدة البيانات إلى Supabase', 'كل العمليات القادمة ستتزامن تلقائياً');
+    } catch (err) {
+      showToast(
+        'فشل رفع البيانات إلى Supabase',
+        err instanceof Error ? err.message : 'تحقق من الجداول وصلاحيات RLS',
+        'error'
+      );
+    } finally {
+      setIsSupabaseSyncing(false);
+    }
+  }, [state, supabaseSession, showToast]);
+
+  const signInSupabase = useCallback(
+    async (email: string, password: string): Promise<boolean> => {
+      if (!supabase) return false;
+      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      if (error) {
+        showToast('فشل تسجيل الدخول في Supabase', error.message, 'error');
+        return false;
+      }
+      showToast('تم تسجيل الدخول في Supabase بنجاح', email.trim());
+      return true;
+    },
+    [showToast]
+  );
+
+  const signUpSupabase = useCallback(
+    async (email: string, password: string): Promise<boolean> => {
+      if (!supabase) return false;
+      const { error } = await supabase.auth.signUp({ email: email.trim(), password });
+      if (error) {
+        showToast('تعذر إنشاء الحساب في Supabase', error.message, 'error');
+        return false;
+      }
+      showToast(
+        'تم إنشاء الحساب بنجاح',
+        'إذا كان تأكيد البريد مفعلاً في Supabase، راجع بريدك أو سجل الدخول'
+      );
+      return true;
+    },
+    [showToast]
+  );
+
+  const signOutSupabase = useCallback(async () => {
+    if (!supabase) return;
+    await supabase.auth.signOut();
+    setSupabaseSession(null);
+    showToast('تم تسجيل الخروج من Supabase', 'البيانات المحلية ما زالت محفوظة', 'info');
+  }, [showToast]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return;
+    let mounted = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (mounted) setSupabaseSession(data.session ?? null);
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (mounted) setSupabaseSession(session ?? null);
+    });
+    return () => {
+      mounted = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase || !supabaseSession) return;
+    pullFromSupabase();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [supabaseSession?.user?.id]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase || !supabaseSession) return;
+    if (pendingSyncKeysRef.current.size === 0) return;
+
+    const keys = Array.from(pendingSyncKeysRef.current);
+    pendingSyncKeysRef.current.clear();
+
+    const payload: ERPSyncPayload = {};
+    for (const k of keys) {
+      switch (k) {
+        case 'products':
+          payload.products = state.products;
+          break;
+        case 'orders':
+          payload.orders = state.orders;
+          break;
+        case 'customers':
+          payload.customers = state.customers;
+          break;
+        case 'suppliers':
+          payload.suppliers = state.suppliers;
+          break;
+        case 'expenses':
+          payload.expenses = state.expenses;
+          break;
+        case 'recurringRules':
+          payload.recurringRules = state.recurringRules;
+          break;
+        case 'treasuryAccounts':
+          payload.treasuryAccounts = state.treasuryAccounts;
+          break;
+        case 'transactions':
+          payload.transactions = state.transactions;
+          break;
+        case 'ledgerEntries':
+          payload.ledgerEntries = state.ledgerEntries;
+          break;
+        case 'users':
+          payload.users = state.users;
+          break;
+        case 'notifications':
+          payload.notifications = state.notifications;
+          break;
+        case 'settings':
+          payload.settings = state.settings;
+          break;
+      }
+    }
+
+    syncPayloadToSupabase(payload).catch((err) => {
+      showToast(
+        'تعذر حفظ التعديل في Supabase',
+        err instanceof Error ? err.message : 'تحقق من اتصال Supabase',
+        'warning'
+      );
+    });
+  }, [state, supabaseSession, showToast]);
 
   return (
     <ERPContext.Provider
       value={{
         ...state,
+        currentUser,
+        canUseAI,
+        switchCurrentUser,
+        executeAIPrefill,
         activePath,
         setActivePath,
         modal,
+        modalNonce,
         openModal,
         closeModal,
         isSearchOpen,
@@ -1550,6 +1982,14 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateSettings,
         exportJsonBackup,
         importJsonBackup,
+        supabaseConfigured: isSupabaseConfigured,
+        supabaseUserEmail: supabaseSession?.user?.email ?? null,
+        isSupabaseSyncing,
+        signInSupabase,
+        signUpSupabase,
+        signOutSupabase,
+        pullFromSupabase,
+        pushAllToSupabase,
       }}
     >
       {children}

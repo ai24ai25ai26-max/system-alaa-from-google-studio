@@ -3,6 +3,7 @@ import { useERP } from '../../context/ERPContext';
 import { formatCurrency } from '../../utils/format';
 import { EGYPTIAN_GOVERNORATES, isValidPhone, normalizeEgyptPhone } from '../../utils/egypt';
 import { PhoneField } from '../common/PhoneField';
+import { AIPrefillBanner } from '../common/AIPrefillBanner';
 
 const PAYMENT_CHANNELS = [
   { id: 'acc-cash', label: 'كاش' },
@@ -11,19 +12,32 @@ const PAYMENT_CHANNELS = [
   { id: 'acc-bank', label: 'تحويل بنكي' },
 ];
 
+function resolveGovernorate(raw?: string): string {
+  if (!raw) return 'القاهرة';
+  const trimmed = raw.trim();
+  return EGYPTIAN_GOVERNORATES.find((g) => g === trimmed || trimmed.includes(g) || g.includes(trimmed)) ?? 'القاهرة';
+}
+
 export const AddCustomerModal: React.FC = () => {
   const { modal, closeModal, addCustomer, updateCustomer, showToast } = useERP();
   const editCustomer = modal.type === 'add-customer' ? modal.editCustomer : null;
+  const prefill = modal.type === 'add-customer' ? modal.prefill : undefined;
 
-  const [name, setName] = useState(editCustomer?.name ?? '');
-  const [company, setCompany] = useState(editCustomer?.company ?? '');
-  const [phone, setPhone] = useState(editCustomer?.phone ?? '');
+  const initialType: 'VIP' | 'نقدي' | 'آجل' =
+    editCustomer?.type ??
+    (prefill?.type === 'VIP' || prefill?.type === 'آجل' || prefill?.type === 'نقدي' ? prefill.type : 'نقدي');
+
+  const [name, setName] = useState(editCustomer?.name ?? prefill?.name ?? '');
+  const [company, setCompany] = useState(editCustomer?.company ?? prefill?.company ?? '');
+  const [phone, setPhone] = useState(editCustomer?.phone ?? prefill?.phone ?? '');
   const [isInternational, setIsInternational] = useState(false);
-  const [email, setEmail] = useState(editCustomer?.email ?? '');
-  const [type, setType] = useState<'VIP' | 'نقدي' | 'آجل'>(editCustomer?.type ?? 'نقدي');
-  const [balance, setBalance] = useState(editCustomer?.balance ?? 0);
-  const [governorate, setGovernorate] = useState(editCustomer?.governorate ?? 'القاهرة');
-  const [address, setAddress] = useState(editCustomer?.address ?? '');
+  const [email, setEmail] = useState(editCustomer?.email ?? prefill?.email ?? '');
+  const [type, setType] = useState<'VIP' | 'نقدي' | 'آجل'>(initialType);
+  const [balance, setBalance] = useState(editCustomer?.balance ?? Math.max(0, Number(prefill?.balance) || 0));
+  const [governorate, setGovernorate] = useState(
+    editCustomer?.governorate ?? resolveGovernorate(prefill?.governorate)
+  );
+  const [address, setAddress] = useState(editCustomer?.address ?? prefill?.address ?? '');
 
   if (modal.type !== 'add-customer') return null;
 
@@ -81,6 +95,7 @@ export const AddCustomerModal: React.FC = () => {
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          <AIPrefillBanner visible={Boolean(prefill)} />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
             <div>
               <label className="font-label-sm text-on-surface font-semibold block mb-1">اسم العميل *</label>
@@ -184,17 +199,20 @@ export const AddCustomerModal: React.FC = () => {
 export const AddSupplierModal: React.FC = () => {
   const { modal, closeModal, addSupplier, updateSupplier, showToast } = useERP();
   const editSupplier = modal.type === 'add-supplier' ? modal.editSupplier : null;
+  const prefill = modal.type === 'add-supplier' ? modal.prefill : undefined;
 
-  const [name, setName] = useState(editSupplier?.name ?? '');
-  const [contactPerson, setContactPerson] = useState(editSupplier?.contactPerson ?? '');
-  const [phone, setPhone] = useState(editSupplier?.phone ?? '');
+  const [name, setName] = useState(editSupplier?.name ?? prefill?.name ?? '');
+  const [contactPerson, setContactPerson] = useState(editSupplier?.contactPerson ?? prefill?.contactPerson ?? '');
+  const [phone, setPhone] = useState(editSupplier?.phone ?? prefill?.phone ?? '');
   const [isPhoneIntl, setIsPhoneIntl] = useState(false);
-  const [secondaryPhone, setSecondaryPhone] = useState(editSupplier?.secondaryPhone ?? '');
+  const [secondaryPhone, setSecondaryPhone] = useState(editSupplier?.secondaryPhone ?? prefill?.secondaryPhone ?? '');
   const [isSecondaryIntl, setIsSecondaryIntl] = useState(false);
-  const [governorate, setGovernorate] = useState(editSupplier?.governorate ?? 'القاهرة');
-  const [address, setAddress] = useState(editSupplier?.address ?? '');
-  const [balance, setBalance] = useState(editSupplier?.balance ?? 0);
-  const [notes, setNotes] = useState(editSupplier?.notes ?? '');
+  const [governorate, setGovernorate] = useState(
+    editSupplier?.governorate ?? resolveGovernorate(prefill?.governorate)
+  );
+  const [address, setAddress] = useState(editSupplier?.address ?? prefill?.address ?? '');
+  const [balance, setBalance] = useState(editSupplier?.balance ?? Math.max(0, Number(prefill?.balance) || 0));
+  const [notes, setNotes] = useState(editSupplier?.notes ?? prefill?.notes ?? '');
 
   if (modal.type !== 'add-supplier') return null;
 
@@ -270,6 +288,7 @@ export const AddSupplierModal: React.FC = () => {
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          <AIPrefillBanner visible={Boolean(prefill)} />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
             <div>
               <label className="font-label-sm text-on-surface font-semibold block mb-1">اسم المورد / المصنع / الورشة *</label>
@@ -371,13 +390,25 @@ export const AddSupplierModal: React.FC = () => {
 
 export const SupplyOrderModal: React.FC = () => {
   const { modal, closeModal, suppliers, recordSupplyPurchase } = useERP();
-  const initialSup = modal.type === 'supply-order' && modal.supplier ? modal.supplier : suppliers[0];
+  const prefill = modal.type === 'supply-order' ? modal.prefill : undefined;
+  const matchedSup =
+    (prefill?.supplierId ? suppliers.find((s) => s.id === prefill.supplierId) : undefined) ??
+    (prefill?.supplierName
+      ? suppliers.find(
+          (s) =>
+            s.name.toLowerCase().includes(prefill.supplierName!.trim().toLowerCase()) ||
+            prefill.supplierName!.trim().toLowerCase().includes(s.name.toLowerCase())
+        )
+      : undefined);
+  const initialSup = matchedSup ?? (modal.type === 'supply-order' && modal.supplier ? modal.supplier : suppliers[0]);
 
   const [supplierId, setSupplierId] = useState(initialSup?.id ?? '');
-  const [amount, setAmount] = useState(25000);
-  const [paidNow, setPaidNow] = useState(10000);
-  const [accountId, setAccountId] = useState('acc-cash');
-  const [notes, setNotes] = useState('فاتورة شراء بضاعة للمخزن');
+  const [amount, setAmount] = useState(prefill?.amount !== undefined && prefill.amount > 0 ? prefill.amount : 25000);
+  const [paidNow, setPaidNow] = useState(prefill?.paidNow !== undefined ? Math.max(0, prefill.paidNow) : 10000);
+  const [accountId, setAccountId] = useState(
+    prefill?.accountId && PAYMENT_CHANNELS.some((c) => c.id === prefill.accountId) ? prefill.accountId : 'acc-cash'
+  );
+  const [notes, setNotes] = useState(prefill?.notes ?? 'فاتورة شراء بضاعة للمخزن');
 
   if (modal.type !== 'supply-order') return null;
 
@@ -400,6 +431,7 @@ export const SupplyOrderModal: React.FC = () => {
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          <AIPrefillBanner visible={Boolean(prefill)} />
           <div>
             <label className="font-label-sm text-on-surface font-semibold block mb-1">المورد / المصنع</label>
             <select
@@ -481,16 +513,42 @@ export const SupplyOrderModal: React.FC = () => {
 
 export const SupplierReturnModal: React.FC = () => {
   const { modal, closeModal, suppliers, products, recordSupplierReturn } = useERP();
-  const initialSup = modal.type === 'supplier-return' && modal.supplier ? modal.supplier : suppliers[0];
-  const firstProd = products[0];
+  const prefill = modal.type === 'supplier-return' ? modal.prefill : undefined;
+  const matchedSup =
+    (prefill?.supplierId ? suppliers.find((s) => s.id === prefill.supplierId) : undefined) ??
+    (prefill?.supplierName
+      ? suppliers.find(
+          (s) =>
+            s.name.toLowerCase().includes(prefill.supplierName!.trim().toLowerCase()) ||
+            prefill.supplierName!.trim().toLowerCase().includes(s.name.toLowerCase())
+        )
+      : undefined);
+  const matchedProd =
+    (prefill?.productId ? products.find((p) => p.id === prefill.productId) : undefined) ??
+    (prefill?.productName
+      ? products.find(
+          (p) =>
+            p.name.toLowerCase().includes(prefill.productName!.trim().toLowerCase()) ||
+            prefill.productName!.trim().toLowerCase().includes(p.name.toLowerCase())
+        )
+      : undefined);
+
+  const initialSup = matchedSup ?? (modal.type === 'supplier-return' && modal.supplier ? modal.supplier : suppliers[0]);
+  const firstProd = matchedProd ?? products[0];
 
   const [supplierId, setSupplierId] = useState(initialSup?.id ?? '');
   const [productId, setProductId] = useState(firstProd?.id ?? '');
-  const [qty, setQty] = useState(1);
-  const [unitPrice, setUnitPrice] = useState(firstProd?.costPrice ?? 0);
-  const [refundType, setRefundType] = useState<'cash' | 'credit_deduction'>('credit_deduction');
-  const [accountId, setAccountId] = useState('acc-cash');
-  const [notes, setNotes] = useState('');
+  const [qty, setQty] = useState(prefill?.qty && prefill.qty > 0 ? prefill.qty : 1);
+  const [unitPrice, setUnitPrice] = useState(
+    prefill?.unitPrice !== undefined && prefill.unitPrice > 0 ? prefill.unitPrice : firstProd?.costPrice ?? 0
+  );
+  const [refundType, setRefundType] = useState<'cash' | 'credit_deduction'>(
+    prefill?.refundType === 'cash' ? 'cash' : 'credit_deduction'
+  );
+  const [accountId, setAccountId] = useState(
+    prefill?.accountId && PAYMENT_CHANNELS.some((c) => c.id === prefill.accountId) ? prefill.accountId : 'acc-cash'
+  );
+  const [notes, setNotes] = useState(prefill?.notes ?? '');
 
   if (modal.type !== 'supplier-return') return null;
 
@@ -539,6 +597,7 @@ export const SupplierReturnModal: React.FC = () => {
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          <AIPrefillBanner visible={Boolean(prefill)} />
           <div>
             <label className="font-label-sm text-on-surface font-semibold block mb-1">المورد / المصنع</label>
             <select

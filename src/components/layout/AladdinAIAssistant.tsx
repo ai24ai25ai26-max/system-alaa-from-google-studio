@@ -2,6 +2,8 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useERP } from '../../context/ERPContext';
 import { formatCurrency } from '../../utils/format';
 import { calculateFinancialMetrics } from '../../utils/accounting';
+import { EGYPTIAN_GOVERNORATES } from '../../utils/egypt';
+import { AIPrefillAction } from '../../types/erp';
 
 interface Message {
   id: string;
@@ -11,15 +13,18 @@ interface Message {
 }
 
 const QUICK_PROMPTS = [
+  'اعمل أوردر باسم محمد أحمد 01012345678 الجيزة شارع الهرم 30 قطعة سعر 150 والشحن أرجنت 80',
+  'سجل مصروف صيانة كهرباء 1500 جنيه كاش',
   'ما هي الأصناف الحرجة التي أوشكت على النفاد وتحتاج طلب توريد؟',
-  'حلل لي وضع السيولة الحالية في الخزينة والبنوك وأبرز المديونيات.',
-  'ما هو ملخص هامش الربح والمبيعات المتوقع هذا الشهر؟',
+  'حلل لي وضع السيولة الحالية في الخزينة وأبرز المديونيات.',
 ];
 
 export const AladdinAIAssistant: React.FC = () => {
   const {
     isAiOpen,
     setIsAiOpen,
+    canUseAI,
+    executeAIPrefill,
     products,
     orders,
     customers,
@@ -35,7 +40,7 @@ export const AladdinAIAssistant: React.FC = () => {
     {
       id: 'ai-welcome',
       role: 'assistant',
-      text: 'مرحباً بك في مساعد علاء الدين الذكي! يمكنني تحليل أداء المبيعات، مراقبة نواقص المخزون، مراجعة السيولة والمديونيات، واقتراح قرارات تشغيلية فورية بناءً على بيانات شركتك الحية.',
+      text: 'مرحباً بك في مساعد علاء الدين الذكي! يمكنك سؤالي عن المبيعات والأرباح، أو كتابة أي معاملة (مثل: "اعمل أوردر باسم فلان..." أو "سجل مصروف...") وسأفتح لك النموذج معبأً بالكامل للمراجعة والتأكيد.',
       time: 'الآن',
     },
   ]);
@@ -48,12 +53,14 @@ export const AladdinAIAssistant: React.FC = () => {
     }
   }, [messages, isAiOpen]);
 
+  if (!canUseAI) return null;
+
   const buildErpContextSnapshot = () => {
     const totalLiquidity = treasuryAccounts.reduce((s, a) => s + a.balance, 0);
     const metrics = calculateFinancialMetrics(orders, products, expenses, recurringRules);
     const lowStock = products
       .filter((p) => p.stock <= p.minStock)
-      .map((p) => ({ name: p.name, sku: p.sku, stock: p.stock, minStock: p.minStock, supplier: p.supplierName }));
+      .map((p) => ({ id: p.id, name: p.name, sku: p.sku, stock: p.stock, minStock: p.minStock, supplier: p.supplierName }));
 
     return {
       summary: {
@@ -69,14 +76,32 @@ export const AladdinAIAssistant: React.FC = () => {
         receivablesFromCustomersEGP: customers.reduce((s, c) => s + c.balance, 0),
         payablesToSuppliersEGP: suppliers.reduce((s, sup) => s + sup.balance, 0),
       },
-      treasuryAccounts: treasuryAccounts.map((a) => ({ name: a.shortName, balance: a.balance })),
+      treasuryAccounts: treasuryAccounts.map((a) => ({ id: a.id, name: a.shortName, balance: a.balance })),
       lowStockProducts: lowStock,
-      topProducts: products.slice(0, 6).map((p) => ({
+      products: products.map((p) => ({
+        id: p.id,
         name: p.name,
+        sku: p.sku,
         sellPrice: p.sellPrice,
         costPrice: p.costPrice,
         stock: p.stock,
+        supplierId: p.supplierId,
       })),
+      customers: customers.map((c) => ({
+        id: c.id,
+        name: c.name,
+        phone: c.phone,
+        governorate: c.governorate,
+        address: c.address,
+        balance: c.balance,
+      })),
+      suppliers: suppliers.map((s) => ({
+        id: s.id,
+        name: s.name,
+        phone: s.phone,
+        balance: s.balance,
+      })),
+      governorates: EGYPTIAN_GOVERNORATES,
       recurringMonthlyObligations: recurringRules.filter((r) => r.isActive),
       shippingOrdersCount: orders.filter((o) => o.status === 'قيد الشحن').length,
     };
@@ -124,6 +149,9 @@ export const AladdinAIAssistant: React.FC = () => {
             time: nowLabel,
           },
         ]);
+        if (data.action && typeof data.action === 'object' && data.action.type) {
+          executeAIPrefill(data.action as AIPrefillAction);
+        }
       }
     } catch {
       setMessages((prev) => [
@@ -168,7 +196,7 @@ export const AladdinAIAssistant: React.FC = () => {
               </div>
               <div>
                 <h3 className="font-headline-sm text-base font-bold leading-tight">مساعد علاء الدين الذكي</h3>
-                <span className="font-label-sm text-white/85 block">تحليل مالي ومخزني لحظي</span>
+                <span className="font-label-sm text-white/85 block">تحليل مالي + إدخال وتجهيز نماذج ذكي</span>
               </div>
             </div>
             <button

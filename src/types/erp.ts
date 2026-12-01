@@ -246,7 +246,151 @@ export interface UserPermissions {
   customers_credit: boolean;
   suppliers_pay: boolean;
   settings_manage: boolean;
+  ai_assistant: boolean;
 }
+
+export interface OrderPrefillItem {
+  productId?: string;
+  productName?: string;
+  qty: number;
+  unitPrice?: number;
+}
+
+export interface OrderPrefill {
+  customerId?: string;
+  customerName?: string;
+  customerPhone?: string;
+  governorate?: string;
+  address?: string;
+  saveAsNewCustomer?: boolean;
+  items?: OrderPrefillItem[];
+  discount?: number;
+  paymentMethod?: PaymentMethod;
+  shippingCompany?: ShippingCompany;
+  trackingNumber?: string;
+  shippingCost?: number;
+  shippingPayer?: ShippingPayer;
+  extraExpenses?: number;
+  extraExpensesPayer?: ShippingPayer;
+  depositAmount?: number;
+  status?: OrderStatus;
+  notes?: string;
+}
+
+export interface ExpensePrefill {
+  title?: string;
+  category?: ExpenseCategory;
+  amount?: number;
+  date?: string;
+  paymentSourceId?: string;
+  beneficiary?: string;
+  beneficiaryPhone?: string;
+  isRecurring?: boolean;
+  recurringDay?: string;
+  notes?: string;
+}
+
+export interface PaymentPrefill {
+  mode?: 'receipt' | 'disbursement';
+  partyId?: string;
+  partyName?: string;
+  orderId?: string;
+  amount?: number;
+  accountId?: string;
+  date?: string;
+  reference?: string;
+  notes?: string;
+}
+
+export interface CustomerPrefill {
+  name?: string;
+  company?: string;
+  phone?: string;
+  email?: string;
+  type?: 'VIP' | 'نقدي' | 'آجل';
+  balance?: number;
+  governorate?: string;
+  address?: string;
+}
+
+export interface SupplierPrefill {
+  name?: string;
+  contactPerson?: string;
+  phone?: string;
+  secondaryPhone?: string;
+  governorate?: string;
+  address?: string;
+  balance?: number;
+  notes?: string;
+}
+
+export interface SupplyOrderPrefill {
+  supplierId?: string;
+  supplierName?: string;
+  amount?: number;
+  paidNow?: number;
+  accountId?: string;
+  notes?: string;
+}
+
+export interface SupplierReturnPrefill {
+  supplierId?: string;
+  supplierName?: string;
+  productId?: string;
+  productName?: string;
+  qty?: number;
+  unitPrice?: number;
+  refundType?: 'cash' | 'credit_deduction';
+  accountId?: string;
+  notes?: string;
+}
+
+export interface ProductPrefill {
+  name?: string;
+  category?: string;
+  unit?: string;
+  costPrice?: number;
+  sellPrice?: number;
+  wholesalePrice?: number;
+  stock?: number;
+  minStock?: number;
+  supplierId?: string;
+  supplierName?: string;
+  barcode?: string;
+  sku?: string;
+}
+
+export interface StockAuditPrefill {
+  productId?: string;
+  productName?: string;
+  adjustType?: 'add' | 'deduct';
+  qty?: number;
+  actualStock?: number;
+  reason?: string;
+}
+
+export interface UserPrefill {
+  name?: string;
+  email?: string;
+  phone?: string;
+  roleId?: RoleId;
+  branch?: string;
+  treasuryAccess?: string;
+  aiAssistant?: boolean;
+}
+
+export type AIPrefillAction =
+  | { type: 'prepare_sales_order'; args: OrderPrefill }
+  | { type: 'prepare_expense'; args: ExpensePrefill }
+  | { type: 'prepare_payment'; args: PaymentPrefill }
+  | { type: 'prepare_customer'; args: CustomerPrefill }
+  | { type: 'prepare_supplier'; args: SupplierPrefill }
+  | { type: 'prepare_supply_order'; args: SupplyOrderPrefill }
+  | { type: 'prepare_supplier_return'; args: SupplierReturnPrefill }
+  | { type: 'prepare_product'; args: ProductPrefill }
+  | { type: 'prepare_stock_audit'; args: StockAuditPrefill }
+  | { type: 'prepare_user'; args: UserPrefill }
+  | { type: 'navigate_to_view'; args: { targetView: NavPath } };
 
 export interface UserAccount {
   id: string;

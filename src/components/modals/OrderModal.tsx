@@ -16,32 +16,139 @@ import {
   normalizeEgyptPhone,
 } from '../../utils/egypt';
 import { PhoneField } from '../common/PhoneField';
+import { AIPrefillBanner } from '../common/AIPrefillBanner';
+
+const VALID_PAYMENT_METHODS: PaymentMethod[] = ['كاش', 'إنستاباي', 'فودافون كاش', 'تحويل بنكي', 'آجل'];
+const VALID_SHIPPING_COMPANIES: ShippingCompany[] = [
+  'بدون شحن',
+  'أرجنت',
+  'عربية ربع نقل',
+  'عربية نص نقل',
+  'عربية جامبو',
+  'أخرى',
+];
+const VALID_ORDER_STATUSES: OrderStatus[] = [
+  'مكتمل',
+  'قيد التجهيز',
+  'قيد الانتظار',
+  'قيد الشحن',
+  'مستلم',
+  'مرتجع شحن',
+  'آجل',
+];
+
+function resolveGovernorate(raw?: string): string {
+  if (!raw) return 'القاهرة';
+  const trimmed = raw.trim();
+  const match = EGYPTIAN_GOVERNORATES.find((g) => g === trimmed || trimmed.includes(g) || g.includes(trimmed));
+  return match ?? 'القاهرة';
+}
 
 export const OrderModal: React.FC = () => {
   const { modal, closeModal, customers, products, createOrder, showToast } = useERP();
+  const prefill = modal.type === 'order' ? modal.prefill : undefined;
 
-  const [customerMode, setCustomerMode] = useState<'registered' | 'manual'>('registered');
-  const [customerId, setCustomerId] = useState<string>(customers[0]?.id ?? 'walkin');
-  const [manualName, setManualName] = useState<string>('');
-  const [manualPhone, setManualPhone] = useState<string>('');
+  const matchedCustomer = prefill?.customerId
+    ? customers.find((c) => c.id === prefill.customerId)
+    : undefined;
+  const useManualFromPrefill = Boolean(
+    prefill &&
+      (prefill.customerName ||
+        prefill.customerPhone ||
+        prefill.address ||
+        prefill.governorate ||
+        !matchedCustomer) &&
+      (!matchedCustomer || prefill.customerPhone || prefill.address)
+  );
+
+  const initialShippingCompany: ShippingCompany = (() => {
+    if (prefill?.shippingCompany && VALID_SHIPPING_COMPANIES.includes(prefill.shippingCompany)) {
+      return prefill.shippingCompany;
+    }
+    if (prefill?.shippingCost && prefill.shippingCost > 0) return 'أخرى';
+    return 'بدون شحن';
+  })();
+
+  const initialPaymentMethod: PaymentMethod =
+    prefill?.paymentMethod && VALID_PAYMENT_METHODS.includes(prefill.paymentMethod)
+      ? prefill.paymentMethod
+      : 'كاش';
+
+  const initialStatus: OrderStatus = (() => {
+    if (prefill?.status && VALID_ORDER_STATUSES.includes(prefill.status)) return prefill.status;
+    if (initialShippingCompany !== 'بدون شحن') return 'قيد الشحن';
+    if (initialPaymentMethod === 'آجل') return 'آجل';
+    return 'مكتمل';
+  })();
+
+  const [customerMode, setCustomerMode] = useState<'registered' | 'manual'>(
+    useManualFromPrefill ? 'manual' : 'registered'
+  );
+  const [customerId, setCustomerId] = useState<string>(
+    matchedCustomer?.id ?? customers[0]?.id ?? 'walkin'
+  );
+  const [manualName, setManualName] = useState<string>(prefill?.customerName ?? matchedCustomer?.name ?? '');
+  const [manualPhone, setManualPhone] = useState<string>(prefill?.customerPhone ?? matchedCustomer?.phone ?? '');
   const [isInternational, setIsInternational] = useState<boolean>(false);
-  const [manualGovernorate, setManualGovernorate] = useState<string>('القاهرة');
-  const [manualAddress, setManualAddress] = useState<string>('');
-  const [saveAsNewCustomer, setSaveAsNewCustomer] = useState<boolean>(true);
+  const [manualGovernorate, setManualGovernorate] = useState<string>(
+    resolveGovernorate(prefill?.governorate ?? matchedCustomer?.governorate)
+  );
+  const [manualAddress, setManualAddress] = useState<string>(prefill?.address ?? matchedCustomer?.address ?? '');
+  const [saveAsNewCustomer, setSaveAsNewCustomer] = useState<boolean>(prefill?.saveAsNewCustomer ?? true);
 
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('كاش');
-  const [discount, setDiscount] = useState<number>(0);
-  const [shippingCompany, setShippingCompany] = useState<ShippingCompany>('بدون شحن');
-  const [trackingNumber, setTrackingNumber] = useState<string>('');
-  const [shippingCost, setShippingCost] = useState<number>(0);
-  const [shippingPayer, setShippingPayer] = useState<ShippingPayer>('customer');
-  const [extraExpenses, setExtraExpenses] = useState<number>(0);
-  const [extraExpensesPayer, setExtraExpensesPayer] = useState<ShippingPayer>('customer');
-  const [depositAmount, setDepositAmount] = useState<number>(0);
-  const [status, setStatus] = useState<OrderStatus>('مكتمل');
-  const [notes, setNotes] = useState<string>('');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(initialPaymentMethod);
+  const [discount, setDiscount] = useState<number>(Math.max(0, Number(prefill?.discount) || 0));
+  const [shippingCompany, setShippingCompany] = useState<ShippingCompany>(initialShippingCompany);
+  const [trackingNumber, setTrackingNumber] = useState<string>(prefill?.trackingNumber ?? '');
+  const [shippingCost, setShippingCost] = useState<number>(Math.max(0, Number(prefill?.shippingCost) || 0));
+  const [shippingPayer, setShippingPayer] = useState<ShippingPayer>(
+    prefill?.shippingPayer === 'merchant' ? 'merchant' : 'customer'
+  );
+  const [extraExpenses, setExtraExpenses] = useState<number>(Math.max(0, Number(prefill?.extraExpenses) || 0));
+  const [extraExpensesPayer, setExtraExpensesPayer] = useState<ShippingPayer>(
+    prefill?.extraExpensesPayer === 'merchant' ? 'merchant' : 'customer'
+  );
+  const [depositAmount, setDepositAmount] = useState<number>(Math.max(0, Number(prefill?.depositAmount) || 0));
+  const [status, setStatus] = useState<OrderStatus>(initialStatus);
+  const [notes, setNotes] = useState<string>(prefill?.notes ?? '');
   const [selectedProductId, setSelectedProductId] = useState<string>(products[0]?.id ?? '');
   const [items, setItems] = useState<OrderItem[]>(() => {
+    if (prefill?.items && prefill.items.length > 0) {
+      return prefill.items.map((pi, idx) => {
+        const lowerName = (pi.productName ?? '').trim().toLowerCase();
+        const prod =
+          (pi.productId ? products.find((p) => p.id === pi.productId) : undefined) ??
+          (lowerName
+            ? products.find(
+                (p) =>
+                  p.name.toLowerCase().includes(lowerName) ||
+                  lowerName.includes(p.name.toLowerCase()) ||
+                  p.sku.toLowerCase() === lowerName
+              )
+            : undefined);
+
+        if (prod) {
+          return {
+            productId: prod.id,
+            sku: prod.sku,
+            name: prod.name,
+            unitPrice: pi.unitPrice !== undefined && pi.unitPrice > 0 ? pi.unitPrice : prod.sellPrice,
+            costPrice: prod.costPrice,
+            qty: Math.max(1, Number(pi.qty) || 1),
+          };
+        }
+
+        return {
+          productId: `custom-ai-${idx}-${Date.now()}`,
+          sku: 'CUSTOM',
+          name: pi.productName?.trim() || 'صنف بالطلب',
+          unitPrice: Math.max(0, Number(pi.unitPrice) || 0),
+          costPrice: 0,
+          qty: Math.max(1, Number(pi.qty) || 1),
+        };
+      });
+    }
+
     const first = products[0];
     return first
       ? [
@@ -199,6 +306,7 @@ export const OrderModal: React.FC = () => {
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-5 max-h-[84vh] overflow-y-auto">
+          <AIPrefillBanner visible={Boolean(prefill)} />
           {/* Customer Quick Mode Toggle */}
           <div className="p-4 rounded-xl bg-surface-container-low/70 border border-outline-variant/20 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -439,7 +547,21 @@ export const OrderModal: React.FC = () => {
                           className="w-16 h-8 px-2 rounded-lg bg-surface-container-lowest text-center font-mono font-bold tabular-nums"
                         />
                       </td>
-                      <td className="py-2.5 tabular-nums">{formatCurrency(it.unitPrice)}</td>
+                      <td className="py-2.5">
+                        <input
+                          type="number"
+                          min={0}
+                          step="any"
+                          value={it.unitPrice}
+                          onChange={(e) => {
+                            const val = Math.max(0, Number(e.target.value) || 0);
+                            setItems((prev) =>
+                              prev.map((row) => (row.productId === it.productId ? { ...row, unitPrice: val } : row))
+                            );
+                          }}
+                          className="w-24 h-8 px-2 rounded-lg bg-surface-container-lowest text-center font-mono font-bold tabular-nums"
+                        />
+                      </td>
                       <td className="py-2.5 font-bold text-primary tabular-nums">
                         {formatCurrency(it.unitPrice * it.qty)}
                       </td>

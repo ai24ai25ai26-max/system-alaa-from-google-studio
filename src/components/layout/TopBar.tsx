@@ -5,6 +5,10 @@ import { SmartImage } from '../common/SmartImage';
 
 export const TopBar: React.FC<{ onOpenMobileNav: () => void }> = ({ onOpenMobileNav }) => {
   const {
+    currentUser,
+    users,
+    switchCurrentUser,
+    canUseAI,
     setActivePath,
     openModal,
     setIsSearchOpen,
@@ -195,23 +199,86 @@ export const TopBar: React.FC<{ onOpenMobileNav: () => void }> = ({ onOpenMobile
           <button
             type="button"
             onClick={() => setProfileOpen((p) => !p)}
-            className="w-9 h-9 rounded-full overflow-hidden ring-2 ring-primary-container/25 hover:ring-primary-container transition-all shrink-0"
-            title="حساب المدير العام"
+            className="flex items-center gap-2 pr-1 pl-2.5 py-1 rounded-full bg-surface-container-low/80 hover:bg-surface-container border border-outline-variant/25 transition-all shrink-0"
+            title={`${currentUser.name} — ${currentUser.roleLabel}`}
           >
-            <SmartImage
-              src={BRAND_LOGO_URL}
-              alt="حساب المدير"
-              className="w-full h-full object-cover"
-              fallbackIcon="account_circle"
-            />
+            <div className="w-7 h-7 rounded-full overflow-hidden ring-2 ring-primary-container/25 shrink-0">
+              <SmartImage
+                src={BRAND_LOGO_URL}
+                alt={currentUser.name}
+                className="w-full h-full object-cover"
+                fallbackIcon="account_circle"
+              />
+            </div>
+            <span className="hidden md:inline font-label-sm font-bold text-on-surface max-w-[115px] truncate">
+              {currentUser.name}
+            </span>
           </button>
 
           {profileOpen && (
-            <div className="absolute left-0 mt-2 w-60 rounded-2xl bg-surface-container-lowest/95 backdrop-blur-2xl shadow-2xl border border-outline-variant/30 p-2 z-50">
-              <div className="px-3 py-2 border-b border-outline-variant/20 mb-1">
-                <p className="font-label-md text-on-surface font-bold">م. أحمد السعيد</p>
-                <p className="font-body-sm text-outline">ahmed.saeed@aladdin-erp.eg</p>
+            <div className="absolute left-0 mt-2 w-72 rounded-2xl bg-surface-container-lowest/95 backdrop-blur-2xl shadow-2xl border border-outline-variant/30 p-2.5 z-50">
+              <div className="px-3 py-2 border-b border-outline-variant/20 mb-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-label-md text-on-surface font-bold truncate">{currentUser.name}</p>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                      canUseAI
+                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-surface-container text-outline'
+                    }`}
+                  >
+                    {canUseAI ? 'AI مُفعّل' : 'AI مقيد'}
+                  </span>
+                </div>
+                <p className="font-body-sm text-outline truncate">{currentUser.roleLabel}</p>
+                <p className="font-mono text-[11px] text-outline truncate">{currentUser.email}</p>
               </div>
+
+              <div className="px-2 py-1.5 mb-1.5 rounded-xl bg-surface-container-low/80 space-y-1">
+                <span className="font-label-sm text-outline font-bold px-1 block">
+                  تبديل المستخدم النشط (الصلاحيات)
+                </span>
+                <div className="max-h-40 overflow-y-auto space-y-1">
+                  {users.map((u) => {
+                    const isCurrent = u.id === currentUser.id;
+                    const hasAi = u.status === 'active' && Boolean(u.permissions?.ai_assistant);
+                    return (
+                      <button
+                        key={u.id}
+                        type="button"
+                        onClick={() => {
+                          switchCurrentUser(u.id);
+                          setProfileOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-right text-xs transition-colors ${
+                          isCurrent
+                            ? 'bg-primary-container text-on-primary font-bold'
+                            : 'hover:bg-surface-container text-on-surface'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <span className="block truncate">{u.name}</span>
+                          <span className={`text-[10px] block truncate ${isCurrent ? 'text-white/80' : 'text-outline'}`}>
+                            {u.roleLabel} {u.status === 'suspended' ? '• موقوف' : ''}
+                          </span>
+                        </div>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                            isCurrent
+                              ? 'bg-white/20 text-white'
+                              : hasAi
+                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-surface-container-high text-outline'
+                          }`}
+                        >
+                          {hasAi ? 'AI' : '—'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <button
                 type="button"
                 onClick={() => {

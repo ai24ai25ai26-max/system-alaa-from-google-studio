@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useERP } from '../../context/ERPContext';
 import { buildWhatsAppHref } from '../../utils/egypt';
 import { formatCurrency, getOrderRemainingDebt, getTodayIsoDate } from '../../utils/format';
+import { AIPrefillBanner } from '../common/AIPrefillBanner';
 
 const PAYMENT_CHANNELS = [
   { id: 'acc-cash', label: 'كاش', icon: 'payments' },
@@ -12,20 +13,42 @@ const PAYMENT_CHANNELS = [
 
 export const PaymentModal: React.FC = () => {
   const { modal, closeModal, customers, suppliers, orders, recordPayment } = useERP();
+  const prefill = modal.type === 'payment' ? modal.prefill : undefined;
 
-  const initialMode = modal.type === 'payment' ? modal.mode : 'receipt';
-  const initialPartyId = modal.type === 'payment' && modal.partyId ? modal.partyId : '';
+  const initialMode: 'receipt' | 'disbursement' =
+    prefill?.mode === 'disbursement'
+      ? 'disbursement'
+      : prefill?.mode === 'receipt'
+      ? 'receipt'
+      : modal.type === 'payment'
+      ? modal.mode
+      : 'receipt';
+
+  const initialList = initialMode === 'receipt' ? customers : suppliers;
+  const matchedPartyByName = prefill?.partyName
+    ? initialList.find(
+        (p) =>
+          p.name.toLowerCase().includes(prefill.partyName!.trim().toLowerCase()) ||
+          prefill.partyName!.trim().toLowerCase().includes(p.name.toLowerCase())
+      )
+    : undefined;
+  const initialPartyId =
+    (prefill?.partyId && initialList.some((p) => p.id === prefill.partyId) ? prefill.partyId : '') ||
+    matchedPartyByName?.id ||
+    (modal.type === 'payment' && modal.partyId ? modal.partyId : '');
 
   const [mode, setMode] = useState<'receipt' | 'disbursement'>(initialMode);
-  const [partyId, setPartyId] = useState<string>(
-    initialPartyId || (initialMode === 'receipt' ? customers[0]?.id ?? '' : suppliers[0]?.id ?? '')
+  const [partyId, setPartyId] = useState<string>(initialPartyId || initialList[0]?.id || '');
+  const [selectedOrderId, setSelectedOrderId] = useState<string>(prefill?.orderId ?? '');
+  const [amount, setAmount] = useState<number>(
+    prefill?.amount !== undefined && prefill.amount > 0 ? prefill.amount : 5000
   );
-  const [selectedOrderId, setSelectedOrderId] = useState<string>('');
-  const [amount, setAmount] = useState<number>(5000);
-  const [accountId, setAccountId] = useState<string>('acc-cash');
-  const [date, setDate] = useState<string>(getTodayIsoDate());
-  const [reference, setReference] = useState<string>('');
-  const [notes, setNotes] = useState<string>('');
+  const [accountId, setAccountId] = useState<string>(
+    prefill?.accountId && PAYMENT_CHANNELS.some((c) => c.id === prefill.accountId) ? prefill.accountId : 'acc-cash'
+  );
+  const [date, setDate] = useState<string>(prefill?.date || getTodayIsoDate());
+  const [reference, setReference] = useState<string>(prefill?.reference ?? '');
+  const [notes, setNotes] = useState<string>(prefill?.notes ?? '');
   const [attachmentName, setAttachmentName] = useState<string>('');
 
   const activeList = mode === 'receipt' ? customers : suppliers;
@@ -145,6 +168,7 @@ export const PaymentModal: React.FC = () => {
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-5 overflow-y-auto">
+          <AIPrefillBanner visible={Boolean(prefill)} />
           {/* Party Selection & Live Balance */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
             <div className="md:col-span-7 flex flex-col gap-1.5">

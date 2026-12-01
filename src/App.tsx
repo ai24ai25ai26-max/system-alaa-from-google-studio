@@ -34,7 +34,7 @@ import { ReportsView } from './views/ReportsView';
 import { SettingsView } from './views/SettingsView';
 
 const ERPShell: React.FC = () => {
-  const { activePath, modal } = useERP();
+  const { activePath, modal, modalNonce } = useERP();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const renderView = () => {
@@ -85,20 +85,20 @@ const ERPShell: React.FC = () => {
       <AladdinAIAssistant />
       <CommandSearchModal />
       <ToastContainer />
-      {modal.type === 'order' && <OrderModal />}
-      {modal.type === 'order-detail' && <OrderDetailModal />}
-      {modal.type === 'statement' && <StatementModal />}
-      {modal.type === 'payment' && <PaymentModal />}
-      {modal.type === 'expense' && <AddExpenseModal />}
-      {modal.type === 'transfer' && <TransferModal />}
-      {modal.type === 'user' && <AddUserModal />}
-      {modal.type === 'product' && <AddProductModal />}
-      {modal.type === 'stock-audit' && <StockAuditModal />}
-      {modal.type === 'barcode-batch' && <BarcodeBatchModal />}
-      {modal.type === 'add-customer' && <AddCustomerModal />}
-      {modal.type === 'add-supplier' && <AddSupplierModal />}
-      {modal.type === 'supply-order' && <SupplyOrderModal />}
-      {modal.type === 'supplier-return' && <SupplierReturnModal />}
+      {modal.type === 'order' && <OrderModal key={`order-${modalNonce}`} />}
+      {modal.type === 'order-detail' && <OrderDetailModal key={`order-detail-${modalNonce}`} />}
+      {modal.type === 'statement' && <StatementModal key={`statement-${modalNonce}`} />}
+      {modal.type === 'payment' && <PaymentModal key={`payment-${modalNonce}`} />}
+      {modal.type === 'expense' && <AddExpenseModal key={`expense-${modalNonce}`} />}
+      {modal.type === 'transfer' && <TransferModal key={`transfer-${modalNonce}`} />}
+      {modal.type === 'user' && <AddUserModal key={`user-${modalNonce}`} />}
+      {modal.type === 'product' && <AddProductModal key={`product-${modalNonce}`} />}
+      {modal.type === 'stock-audit' && <StockAuditModal key={`stock-audit-${modalNonce}`} />}
+      {modal.type === 'barcode-batch' && <BarcodeBatchModal key={`barcode-batch-${modalNonce}`} />}
+      {modal.type === 'add-customer' && <AddCustomerModal key={`add-customer-${modalNonce}`} />}
+      {modal.type === 'add-supplier' && <AddSupplierModal key={`add-supplier-${modalNonce}`} />}
+      {modal.type === 'supply-order' && <SupplyOrderModal key={`supply-order-${modalNonce}`} />}
+      {modal.type === 'supplier-return' && <SupplierReturnModal key={`supplier-return-${modalNonce}`} />}
     </div>
   );
 };

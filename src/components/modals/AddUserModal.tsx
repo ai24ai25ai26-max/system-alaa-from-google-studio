@@ -3,6 +3,7 @@ import { useERP } from '../../context/ERPContext';
 import { ROLE_PRESETS } from '../../data/seedData';
 import { RoleId, UserPermissions } from '../../types/erp';
 import { PhoneField } from '../common/PhoneField';
+import { AIPrefillBanner } from '../common/AIPrefillBanner';
 import { isValidPhone, normalizeEgyptPhone } from '../../utils/egypt';
 
 const PERMISSION_GROUPS: { title: string; items: { key: keyof UserPermissions; label: string }[] }[] = [
@@ -24,13 +25,14 @@ const PERMISSION_GROUPS: { title: string; items: { key: keyof UserPermissions; l
     ],
   },
   {
-    title: 'الخزينة والتقارير والأمان',
+    title: 'الخزينة والتقارير والذكاء الاصطناعي',
     items: [
       { key: 'treasury_view', label: 'عرض رصيد الخزينة' },
       { key: 'treasury_transfer', label: 'تعديل رصيد الخزينة للأدمين' },
       { key: 'expenses_approve', label: 'تسجيل المصروفات' },
       { key: 'reports_net_profit', label: 'عرض صافي الأرباح والتقارير' },
       { key: 'settings_manage', label: 'تعديل إعدادات النظام والأمان' },
+      { key: 'ai_assistant', label: 'استخدام المساعد الذكي (Aladdin AI)' },
     ],
   },
 ];
@@ -38,20 +40,29 @@ const PERMISSION_GROUPS: { title: string; items: { key: keyof UserPermissions; l
 export const AddUserModal: React.FC = () => {
   const { modal, closeModal, addUser, updateUser, showToast } = useERP();
   const editing = modal.type === 'user' ? modal.editUser ?? null : null;
+  const prefill = modal.type === 'user' ? modal.prefill : undefined;
 
-  const [name, setName] = useState(editing?.name ?? '');
-  const [email, setEmail] = useState(editing?.email ?? '');
-  const [phone, setPhone] = useState(editing?.phone ?? '');
+  const initialRole: RoleId =
+    editing?.roleId ??
+    (prefill?.roleId && prefill.roleId in ROLE_PRESETS ? prefill.roleId : 'cashier');
+
+  const [name, setName] = useState(editing?.name ?? prefill?.name ?? '');
+  const [email, setEmail] = useState(editing?.email ?? prefill?.email ?? '');
+  const [phone, setPhone] = useState(editing?.phone ?? prefill?.phone ?? '');
   const [isInternational, setIsInternational] = useState(false);
   const [password, setPassword] = useState('Aladdin#2025');
-  const [roleId, setRoleId] = useState<RoleId>(editing?.roleId ?? 'cashier');
-  const [branch, setBranch] = useState(editing?.branch ?? 'الفرع الرئيسي - مدينة نصر');
+  const [roleId, setRoleId] = useState<RoleId>(initialRole);
+  const [branch, setBranch] = useState(editing?.branch ?? prefill?.branch ?? 'الفرع الرئيسي - مدينة نصر');
   const [treasuryAccess, setTreasuryAccess] = useState(
-    editing?.treasuryAccess ?? 'درج الكاشير #104 فقط'
+    editing?.treasuryAccess ?? prefill?.treasuryAccess ?? 'درج الكاشير #104 فقط'
   );
-  const [permissions, setPermissions] = useState<UserPermissions>(
-    editing?.permissions ?? ROLE_PRESETS.cashier.permissions
-  );
+  const [permissions, setPermissions] = useState<UserPermissions>(() => {
+    const base = { ...ROLE_PRESETS[initialRole].permissions, ...(editing?.permissions ?? {}) };
+    if (prefill?.aiAssistant !== undefined) {
+      base.ai_assistant = prefill.aiAssistant;
+    }
+    return base;
+  });
   const [require2FA, setRequire2FA] = useState(editing?.require2FA ?? true);
   const [allowMobile, setAllowMobile] = useState(editing?.allowMobile ?? false);
 
@@ -149,6 +160,7 @@ export const AddUserModal: React.FC = () => {
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-5 overflow-y-auto">
+          <AIPrefillBanner visible={Boolean(prefill)} />
           {/* Personal & Login Data */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-start">
             <div className="flex flex-col gap-1">

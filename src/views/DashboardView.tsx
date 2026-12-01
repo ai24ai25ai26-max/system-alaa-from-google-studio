@@ -14,6 +14,8 @@ export const DashboardView: React.FC = () => {
     setActivePath,
     openModal,
     setIsAiOpen,
+    currentUser,
+    canUseAI,
     showToast,
   } = useERP();
 
@@ -141,7 +143,7 @@ export const DashboardView: React.FC = () => {
             </span>
             <span className="text-outline font-body-sm">تحديث لحظي متزامن مع كافة الفروع</span>
           </div>
-          <h1 className="font-headline-lg text-on-surface">مرحباً م. أحمد السعيد — ملخص الأداء اليومي</h1>
+          <h1 className="font-headline-lg text-on-surface">مرحباً {currentUser.name} — ملخص الأداء اليومي</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           <button
@@ -189,13 +191,15 @@ export const DashboardView: React.FC = () => {
           >
             مراجعة النواقص
           </button>
-          <button
-            type="button"
-            onClick={() => setIsAiOpen(true)}
-            className="h-9 px-3.5 rounded-xl bg-primary-container text-on-primary font-label-sm font-bold shadow-sm hover:brightness-105"
-          >
-            اسأل المساعد الذكي
-          </button>
+          {canUseAI && (
+            <button
+              type="button"
+              onClick={() => setIsAiOpen(true)}
+              className="h-9 px-3.5 rounded-xl bg-primary-container text-on-primary font-label-sm font-bold shadow-sm hover:brightness-105"
+            >
+              اسأل المساعد الذكي
+            </button>
+          )}
         </div>
       </div>
 

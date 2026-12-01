@@ -9,6 +9,8 @@ type SettingsTab = 'users' | 'rbac' | 'company' | 'backups' | 'notifications';
 export const SettingsView: React.FC<{ initialTab?: SettingsTab }> = ({ initialTab = 'users' }) => {
   const {
     users,
+    currentUser,
+    switchCurrentUser,
     settings,
     orders,
     customers,
@@ -22,6 +24,14 @@ export const SettingsView: React.FC<{ initialTab?: SettingsTab }> = ({ initialTa
     exportJsonBackup,
     importJsonBackup,
     showToast,
+    supabaseConfigured,
+    supabaseUserEmail,
+    isSupabaseSyncing,
+    signInSupabase,
+    signUpSupabase,
+    signOutSupabase,
+    pullFromSupabase,
+    pushAllToSupabase,
   } = useERP();
 
   const [tab, setTab] = useState<SettingsTab>(initialTab);
@@ -31,6 +41,9 @@ export const SettingsView: React.FC<{ initialTab?: SettingsTab }> = ({ initialTa
   const [pendingBackupFileName, setPendingBackupFileName] = useState<string>('');
   const [pendingBackupPreview, setPendingBackupPreview] = useState<ParsedBackupResult | null>(null);
   const [importError, setImportError] = useState<string>('');
+  const [sbEmail, setSbEmail] = useState('');
+  const [sbPassword, setSbPassword] = useState('');
+  const [sbBusy, setSbBusy] = useState(false);
 
   useEffect(() => {
     setTab(initialTab);
@@ -147,55 +160,86 @@ export const SettingsView: React.FC<{ initialTab?: SettingsTab }> = ({ initialTa
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline-variant/15">
-                {users.map((u) => (
-                  <tr key={u.id} className="hover:bg-surface-container-low/50">
-                    <td className="p-3.5">
-                      <span className="font-label-md font-bold text-on-surface block">{u.name}</span>
-                      <span className="font-mono text-xs text-outline">{u.email}</span>
-                    </td>
-                    <td className="p-3.5">
-                      <span className="px-2.5 py-0.5 rounded-full bg-primary-container/10 text-primary font-label-sm font-bold">
-                        {u.roleLabel}
-                      </span>
-                    </td>
-                    <td className="p-3.5 text-xs text-on-surface-variant">{u.branch}</td>
-                    <td className="p-3.5 text-xs text-on-surface-variant">{u.treasuryAccess}</td>
-                    <td className="p-3.5 text-xs text-outline">{u.lastActive}</td>
-                    <td className="p-3.5">
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full font-label-sm font-bold ${
-                          u.status === 'active'
-                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                            : 'bg-error-container text-error'
-                        }`}
-                      >
-                        {u.status === 'active' ? 'نشط' : 'موقوف'}
-                      </span>
-                    </td>
-                    <td className="p-3.5 text-center">
-                      <div className="inline-flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => openModal({ type: 'user', editUser: u })}
-                          className="px-2.5 py-1 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface font-label-sm font-bold"
-                        >
-                          تعديل الصلاحيات
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => toggleUserStatus(u.id)}
-                          className={`px-2.5 py-1 rounded-lg font-label-sm font-bold ${
+                {users.map((u) => {
+                  const isCurrent = u.id === currentUser.id;
+                  const hasAi = u.status === 'active' && Boolean(u.permissions?.ai_assistant);
+                  return (
+                    <tr key={u.id} className={`hover:bg-surface-container-low/50 ${isCurrent ? 'bg-primary-container/5' : ''}`}>
+                      <td className="p-3.5">
+                        <div className="flex items-center gap-2">
+                          <span className="font-label-md font-bold text-on-surface">{u.name}</span>
+                          {isCurrent && (
+                            <span className="px-2 py-0.5 rounded-full bg-primary-container text-on-primary text-[10px] font-bold">
+                              الجلسة النشطة
+                            </span>
+                          )}
+                        </div>
+                        <span className="font-mono text-xs text-outline block">{u.email}</span>
+                      </td>
+                      <td className="p-3.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="px-2.5 py-0.5 rounded-full bg-primary-container/10 text-primary font-label-sm font-bold">
+                            {u.roleLabel}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              hasAi
+                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                : 'bg-surface-container text-outline'
+                            }`}
+                          >
+                            {hasAi ? 'AI متاح' : 'بدون AI'}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="p-3.5 text-xs text-on-surface-variant">{u.branch}</td>
+                      <td className="p-3.5 text-xs text-on-surface-variant">{u.treasuryAccess}</td>
+                      <td className="p-3.5 text-xs text-outline">{u.lastActive}</td>
+                      <td className="p-3.5">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full font-label-sm font-bold ${
                             u.status === 'active'
-                              ? 'bg-error-container/60 text-error'
-                              : 'bg-emerald-500/15 text-emerald-700'
+                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-error-container text-error'
                           }`}
                         >
-                          {u.status === 'active' ? 'تعطيل' : 'تفعيل'}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                          {u.status === 'active' ? 'نشط' : 'موقوف'}
+                        </span>
+                      </td>
+                      <td className="p-3.5 text-center">
+                        <div className="inline-flex flex-wrap items-center justify-center gap-1">
+                          {!isCurrent && (
+                            <button
+                              type="button"
+                              onClick={() => switchCurrentUser(u.id)}
+                              className="px-2.5 py-1 rounded-lg bg-tertiary-fixed/50 hover:bg-tertiary hover:text-white text-tertiary font-label-sm font-bold transition-colors"
+                            >
+                              دخول بالحساب
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => openModal({ type: 'user', editUser: u })}
+                            className="px-2.5 py-1 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface font-label-sm font-bold"
+                          >
+                            تعديل الصلاحيات
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleUserStatus(u.id)}
+                            className={`px-2.5 py-1 rounded-lg font-label-sm font-bold ${
+                              u.status === 'active'
+                                ? 'bg-error-container/60 text-error'
+                                : 'bg-emerald-500/15 text-emerald-700'
+                            }`}
+                          >
+                            {u.status === 'active' ? 'تعطيل' : 'تفعيل'}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -325,9 +369,119 @@ export const SettingsView: React.FC<{ initialTab?: SettingsTab }> = ({ initialTa
         </form>
       )}
 
-      {/* TAB 4: JSON Backups & Smart Legacy Importer */}
+      {/* TAB 4: Supabase Cloud Sync, JSON Backups & Smart Legacy Importer */}
       {tab === 'backups' && (
         <div className="space-y-4">
+          {/* Supabase Cloud Database Card */}
+          <div className="p-6 rounded-2xl bg-surface-container-lowest/90 shadow-sm border border-outline-variant/20 space-y-4">
+            <div>
+              <h2 className="font-headline-sm text-on-surface font-bold flex items-center gap-2">
+                <span className="material-symbols-outlined text-emerald-600">database</span>
+                <span>مزامنة قاعدة بيانات Supabase (PostgreSQL)</span>
+              </h2>
+              <p className="font-body-sm text-outline">
+                ملفات السكيمة جاهزة في <span className="font-mono">supabase/schema.sql</span> و{' '}
+                <span className="font-mono">supabase/seed.sql</span> للربط المباشر مع مشروعك على supabase.com
+              </p>
+            </div>
+
+            {!supabaseConfigured ? (
+              <div className="p-4 rounded-xl bg-surface-container-low/80 border border-outline-variant/20 text-sm text-on-surface-variant space-y-1.5 leading-relaxed">
+                <p className="font-bold text-on-surface">خطوات التفعيل على supabase.com:</p>
+                <p>1. أنشئ مشروعاً على <span className="font-mono">supabase.com</span> وشغّل محتوى <span className="font-mono">supabase/schema.sql</span> داخل SQL Editor.</p>
+                <p>2. أضف <span className="font-mono">VITE_SUPABASE_URL</span> و <span className="font-mono">VITE_SUPABASE_ANON_KEY</span> في متغيرات البيئة (Environment / Secrets) ثم أعد تشغيل التطبيق.</p>
+              </div>
+            ) : !supabaseUserEmail ? (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!sbEmail.trim() || !sbPassword) return;
+                  setSbBusy(true);
+                  await signInSupabase(sbEmail, sbPassword);
+                  setSbBusy(false);
+                }}
+                className="p-4 rounded-xl bg-surface-container-low/80 border border-outline-variant/20 space-y-3"
+              >
+                <p className="font-label-md font-bold text-on-surface">
+                  سجل الدخول بحساب Supabase لتفعيل المزامنة التلقائية
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input
+                    type="email"
+                    required
+                    placeholder="البريد الإلكتروني (Supabase Auth)"
+                    value={sbEmail}
+                    onChange={(e) => setSbEmail(e.target.value)}
+                    className="h-[42px] px-3.5 rounded-xl bg-surface-container-lowest text-on-surface border border-outline-variant/25 text-sm"
+                  />
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    placeholder="كلمة المرور"
+                    value={sbPassword}
+                    onChange={(e) => setSbPassword(e.target.value)}
+                    className="h-[42px] px-3.5 rounded-xl bg-surface-container-lowest text-on-surface border border-outline-variant/25 text-sm"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="submit"
+                    disabled={sbBusy}
+                    className="h-10 px-5 rounded-xl bg-primary-container text-on-primary font-label-sm font-bold shadow-sm disabled:opacity-60"
+                  >
+                    {sbBusy ? 'جاري الدخول...' : 'تسجيل الدخول'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={sbBusy}
+                    onClick={async () => {
+                      if (!sbEmail.trim() || !sbPassword) return;
+                      setSbBusy(true);
+                      await signUpSupabase(sbEmail, sbPassword);
+                      setSbBusy(false);
+                    }}
+                    className="h-10 px-4 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-sm font-bold disabled:opacity-60"
+                  >
+                    إنشاء حساب جديد
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <span className="font-label-sm text-outline block">الحساب السحابي النشط</span>
+                  <span className="font-mono text-sm font-bold text-on-surface">{supabaseUserEmail}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={isSupabaseSyncing}
+                    onClick={pullFromSupabase}
+                    className="h-10 px-4 rounded-xl bg-surface-container-lowest text-on-surface font-label-sm font-bold border border-outline-variant/25 hover:bg-surface-container disabled:opacity-60"
+                  >
+                    {isSupabaseSyncing ? 'جاري المزامنة...' : 'سحب من Supabase'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSupabaseSyncing}
+                    onClick={pushAllToSupabase}
+                    className="h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-label-sm font-bold shadow-sm disabled:opacity-60"
+                  >
+                    رفع البيانات الحالية إلى Supabase
+                  </button>
+                  <button
+                    type="button"
+                    onClick={signOutSupabase}
+                    className="h-10 px-3.5 rounded-xl bg-error-container/60 text-error font-label-sm font-bold"
+                  >
+                    تسجيل الخروج
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
           <div className="p-6 rounded-2xl bg-surface-container-lowest/90 shadow-sm border border-outline-variant/20 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
