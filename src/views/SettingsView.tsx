@@ -207,8 +207,8 @@ export const SettingsView: React.FC<{ initialTab?: SettingsTab }> = ({ initialTa
         <div className="p-6 rounded-2xl bg-surface-container-lowest/90 shadow-sm border border-outline-variant/20 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="font-headline-sm text-on-surface font-bold">مفتش مصفوفة الصلاحيات السريع (RBAC)</h2>
-              <p className="font-body-sm text-outline">اختر دوراً وظيفياً لاستعراض الحدود الأمنية الافتراضية المطبقة عليه</p>
+              <h2 className="font-headline-sm text-on-surface font-bold">صلاحيات الأدوار الوظيفية</h2>
+              <p className="font-body-sm text-outline">اختر دوراً وظيفياً لمراجعة الصلاحيات المتاحة له في النظام</p>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {(Object.keys(ROLE_PRESETS) as RoleId[]).map((r) => (
@@ -367,7 +367,7 @@ export const SettingsView: React.FC<{ initialTab?: SettingsTab }> = ({ initialTa
               </div>
               <div className="p-3 rounded-xl bg-surface-container-low">
                 <span className="text-outline block">المصروفات</span>
-                <span className="font-bold text-on-surface text-sm">{expenses.length} قيد</span>
+                <span className="font-bold text-on-surface text-sm">{expenses.length} مصروف</span>
               </div>
             </div>
 
@@ -485,7 +485,7 @@ export const SettingsView: React.FC<{ initialTab?: SettingsTab }> = ({ initialTa
                   <div className="p-2.5 rounded-lg bg-surface-container-lowest">
                     <span className="text-outline block">المصروفات</span>
                     <span className="font-bold text-primary text-sm">
-                      {pendingBackupPreview.summary.expensesCount} قيد
+                      {pendingBackupPreview.summary.expensesCount} مصروف
                     </span>
                   </div>
                 </div>
@@ -536,13 +536,13 @@ export const SettingsView: React.FC<{ initialTab?: SettingsTab }> = ({ initialTa
       {/* TAB 5: Notifications */}
       {tab === 'notifications' && (
         <div className="p-6 rounded-2xl bg-surface-container-lowest/90 shadow-sm border border-outline-variant/20 space-y-4">
-          <h2 className="font-headline-sm text-on-surface font-bold">إعدادات تنبيهات WhatsApp والرسائل الفورية</h2>
+          <h2 className="font-headline-sm text-on-surface font-bold">إعدادات روابط WhatsApp السريعة</h2>
           <label className="p-4 rounded-xl bg-surface-container-low flex items-center justify-between cursor-pointer">
             <div>
               <span className="font-label-md font-bold text-on-surface block">
-                إرسال إشعارات الفواتير وسندات القبض عبر واتساب تلقائياً
+                إظهار أزرار فتح واتساب المباشرة في الفواتير والعملاء والموردين
               </span>
-              <span className="font-body-sm text-outline">يرسل ملخص السداد والرصيد للعميل والمدير المالي</span>
+              <span className="font-body-sm text-outline">يفتح تطبيق واتساب مباشرة على رقم العميل أو المورد لتكتب رسالتك بحرية</span>
             </div>
             <input
               type="checkbox"

@@ -61,6 +61,7 @@ export function getOrderPaidAmount(ord: Order): number {
     ord.paymentMethod === 'آجل' ||
     ord.status === 'آجل' ||
     ord.status === 'قيد الشحن' ||
+    ord.status === 'قيد الانتظار' ||
     (deposit > 0 && deposit < ord.total && ord.status !== 'مكتمل' && ord.status !== 'مستلم')
   ) {
     return Math.min(ord.total, Math.max(0, deposit));

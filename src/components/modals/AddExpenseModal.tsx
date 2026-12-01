@@ -1,45 +1,54 @@
 import React, { useState } from 'react';
 import { useERP } from '../../context/ERPContext';
 import { ExpenseCategory } from '../../types/erp';
+import { isValidPhone } from '../../utils/egypt';
 import { formatCurrency, getTodayIsoDate } from '../../utils/format';
+import { PhoneField } from '../common/PhoneField';
+
+const PAYMENT_CHANNELS = [
+  { id: 'acc-cash', label: 'كاش', icon: 'payments' },
+  { id: 'acc-instapay', label: 'إنستاباي', icon: 'bolt' },
+  { id: 'acc-wallet', label: 'فودافون كاش', icon: 'smartphone' },
+  { id: 'acc-bank', label: 'تحويل بنكي', icon: 'account_balance' },
+];
 
 export const AddExpenseModal: React.FC = () => {
-  const { modal, closeModal, treasuryAccounts, addExpense } = useERP();
+  const { modal, closeModal, addExpense } = useERP();
 
-  const [title, setTitle] = useState('صيانة أجهزة التكييف والتهوية بالمخزن الرئيسي');
+  const [title, setTitle] = useState('');
   const [category, setCategory] = useState<ExpenseCategory>('petty_cash');
-  const [amount, setAmount] = useState<number>(4850);
+  const [amount, setAmount] = useState<number>(0);
   const [date, setDate] = useState<string>(getTodayIsoDate());
-  const [paymentSourceId, setPaymentSourceId] = useState<string>(treasuryAccounts[0]?.id ?? 'acc-cash');
-  const [beneficiary, setBeneficiary] = useState('مؤسسة النور لحلول التبريد وتكييف الهواء');
-  const [beneficiaryPhone, setBeneficiaryPhone] = useState('01155443322');
-  const [attachmentName, setAttachmentName] = useState('invoice_ref_8992.pdf');
-  const [isRecurring, setIsRecurring] = useState(true);
+  const [paymentSourceId, setPaymentSourceId] = useState<string>('acc-cash');
+  const [beneficiary, setBeneficiary] = useState('');
+  const [beneficiaryPhone, setBeneficiaryPhone] = useState('');
+  const [isBeneficiaryPhoneIntl, setIsBeneficiaryPhoneIntl] = useState(false);
+  const [attachmentName, setAttachmentName] = useState('');
+  const [isRecurring, setIsRecurring] = useState(false);
   const [recurringDay, setRecurringDay] = useState('1');
   const [startDate, setStartDate] = useState<string>(getTodayIsoDate());
-  const [notes, setNotes] = useState(
-    'تم الانتهاء من فحص واستبدال فلاتر وشحن غاز الفريون لـ 6 وحدات تبريد بقسم التخزين المركزي.'
-  );
+  const [notes, setNotes] = useState('');
 
   if (modal.type !== 'expense') return null;
 
   const submitForm = (shouldPrint = false) => {
-    if (!title.trim() || amount <= 0 || !beneficiary.trim()) return;
-    const acc = treasuryAccounts.find((a) => a.id === paymentSourceId);
+    if (!title.trim() || amount <= 0) return;
+    if (beneficiaryPhone.trim() && !isValidPhone(beneficiaryPhone, isBeneficiaryPhoneIntl)) return;
+    const selectedMethod = PAYMENT_CHANNELS.find((ch) => ch.id === paymentSourceId);
     addExpense({
       title: title.trim(),
       category,
       amount,
       date,
       paymentSourceId,
-      paymentSourceLabel: acc?.shortName ?? 'كاش / الدرج النقدي',
+      paymentSourceLabel: selectedMethod?.label ?? 'كاش',
       beneficiary: beneficiary.trim(),
-      beneficiaryPhone,
+      beneficiaryPhone: beneficiaryPhone.trim(),
       isRecurring,
       recurringDay,
       startDate,
       attachmentName,
-      notes,
+      notes: notes.trim(),
     });
     if (shouldPrint) {
       setTimeout(() => window.print(), 200);
@@ -61,18 +70,9 @@ export const AddExpenseModal: React.FC = () => {
               <span className="material-symbols-outlined text-2xl">account_balance_wallet</span>
             </div>
             <div className="space-y-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="font-headline-md text-on-surface font-bold">تسجيل سند صرف ومصروف جديد</h2>
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary-container/15 text-primary font-mono font-bold text-xs">
-                  #EXP-2025-0142
-                </span>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-label-sm font-semibold">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  <span>قيد جديد</span>
-                </span>
-              </div>
+              <h2 className="font-headline-md text-on-surface font-bold">تسجيل مصروف جديد</h2>
               <p className="font-body-md text-on-surface-variant">
-                إدراج مصروف تشغيلي أو إداري جديد في الخزينة واحتسابه فورياً ضمن تقارير الأرباح والخسائر والسيولة.
+                تسجيل مصروف يومي أو مصروف شهري ثابت وخصمه مباشرة من الخزينة وتقارير الأرباح.
               </p>
             </div>
           </div>
@@ -98,9 +98,9 @@ export const AddExpenseModal: React.FC = () => {
             <div className="md:col-span-7 flex flex-col gap-1.5">
               <label className="font-label-md text-on-surface font-semibold flex items-center justify-between">
                 <span>
-                  بند ومسمى المصروف بالتفصيل <span className="text-error">*</span>
+                  اسم أو وصف المصروف <span className="text-error">*</span>
                 </span>
-                <span className="font-body-sm text-outline font-normal">مثال: صيانة التكييف المركزي</span>
+                <span className="font-body-sm text-outline font-normal">مثال: فاتورة كهرباء / صيانة</span>
               </label>
               <div className="relative">
                 <input
@@ -108,6 +108,7 @@ export const AddExpenseModal: React.FC = () => {
                   required
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
+                  placeholder="اكتب بند المصروف..."
                   className="w-full h-[42px] px-3.5 pr-10 rounded-xl bg-surface-container-low text-on-surface font-body-md focus:outline-none focus:ring-2 focus:ring-primary-container/40"
                 />
                 <span className="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 text-outline text-lg pointer-events-none">
@@ -118,7 +119,7 @@ export const AddExpenseModal: React.FC = () => {
 
             <div className="md:col-span-5 flex flex-col gap-1.5">
               <label className="font-label-md text-on-surface font-semibold">
-                القسم والتصنيف المالي <span className="text-error">*</span>
+                نوع المصروف <span className="text-error">*</span>
               </label>
               <select
                 value={category}
@@ -127,10 +128,10 @@ export const AddExpenseModal: React.FC = () => {
               >
                 <option value="facilities">مرافق وفواتير (كهرباء، مياه، إنترنت)</option>
                 <option value="rent">إيجارات ومخازن</option>
-                <option value="salaries">رواتب وأجور وعمالة</option>
+                <option value="salaries">رواتب وأجور</option>
                 <option value="shipping">شحن ونقل وتوصيل</option>
                 <option value="marketing">تسويق وإعلانات</option>
-                <option value="petty_cash">مصاريف نثرية وتجهيزات وصيانة</option>
+                <option value="petty_cash">مصاريف نثرية وصيانة</option>
               </select>
             </div>
           </div>
@@ -139,11 +140,13 @@ export const AddExpenseModal: React.FC = () => {
             <div className="md:col-span-6 flex flex-col gap-1.5">
               <label className="font-label-md text-on-surface font-semibold flex items-center justify-between">
                 <span>
-                  القيمة والمبلغ المستحق <span className="text-error">*</span>
+                  المبلغ (ج.م) <span className="text-error">*</span>
                 </span>
-                <span className="text-xs px-2 py-0.5 rounded bg-primary-container/10 text-primary font-bold">
-                  {isRecurring ? `القيمة الشهرية الأساسية: ${formatCurrency(amount)}` : 'القيمة الصافية'}
-                </span>
+                {amount > 0 && (
+                  <span className="text-xs px-2 py-0.5 rounded bg-primary-container/10 text-primary font-bold tabular-nums">
+                    {isRecurring ? `شهرياً: ${formatCurrency(amount)}` : formatCurrency(amount)}
+                  </span>
+                )}
               </label>
               <div className="relative flex items-center">
                 <input
@@ -151,7 +154,8 @@ export const AddExpenseModal: React.FC = () => {
                   step="0.5"
                   min="1"
                   required
-                  value={amount}
+                  value={amount || ''}
+                  placeholder="0"
                   onChange={(e) => setAmount(Math.max(0, Number(e.target.value) || 0))}
                   className="w-full h-[42px] px-3.5 pl-24 rounded-xl bg-surface-container-low text-on-surface font-headline-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-primary-container/40"
                 />
@@ -163,7 +167,7 @@ export const AddExpenseModal: React.FC = () => {
 
             <div className="md:col-span-6 flex flex-col gap-1.5">
               <label className="font-label-md text-on-surface font-semibold">
-                تاريخ الصرف والاستحقاق <span className="text-error">*</span>
+                تاريخ الدفع <span className="text-error">*</span>
               </label>
               <input
                 type="date"
@@ -175,19 +179,19 @@ export const AddExpenseModal: React.FC = () => {
             </div>
           </div>
 
-          {/* Payment Source Cards */}
+          {/* Payment Method Selection */}
           <div className="flex flex-col gap-2">
             <label className="font-label-md text-on-surface font-semibold">
-              طريقة السداد ومنفذ خروج الأموال <span className="text-error">*</span>
+              طريقة الدفع <span className="text-error">*</span>
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              {treasuryAccounts.map((acc) => {
-                const selected = paymentSourceId === acc.id;
+              {PAYMENT_CHANNELS.map((ch) => {
+                const selected = paymentSourceId === ch.id;
                 return (
                   <button
-                    key={acc.id}
+                    key={ch.id}
                     type="button"
-                    onClick={() => setPaymentSourceId(acc.id)}
+                    onClick={() => setPaymentSourceId(ch.id)}
                     className={`p-3 rounded-xl flex flex-col items-center justify-center text-center transition-all ${
                       selected
                         ? 'bg-primary-container/10 ring-2 ring-primary-container shadow-sm'
@@ -195,46 +199,47 @@ export const AddExpenseModal: React.FC = () => {
                     }`}
                   >
                     <span className="material-symbols-outlined text-xl mb-1 text-primary-container">
-                      {acc.icon}
+                      {ch.icon}
                     </span>
-                    <span className="font-label-md text-on-surface font-bold">{acc.shortName}</span>
-                    <span className="font-label-sm text-outline mt-0.5 tabular-nums">
-                      رصيد: {formatCurrency(acc.balance)}
-                    </span>
+                    <span className="font-label-md text-on-surface font-bold">{ch.label}</span>
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {/* Beneficiary & File Dropzone */}
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-            <div className="md:col-span-5 space-y-2">
-              <label className="font-label-md text-on-surface font-semibold block">
-                الشخص / الجهة المستفيدة <span className="text-error">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                value={beneficiary}
-                onChange={(e) => setBeneficiary(e.target.value)}
-                className="w-full h-[42px] px-3.5 rounded-xl bg-surface-container-low text-on-surface font-body-md focus:outline-none"
-              />
-              <input
-                type="text"
+          {/* Beneficiary (Optional) & File Dropzone (Optional) */}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+            <div className="md:col-span-6 space-y-2.5">
+              <div className="flex flex-col gap-1">
+                <label className="font-label-md text-on-surface font-semibold block">
+                  الشخص أو الجهة المستفيدة (اختياري)
+                </label>
+                <input
+                  type="text"
+                  value={beneficiary}
+                  onChange={(e) => setBeneficiary(e.target.value)}
+                  placeholder="مثال: شركة الكهرباء أو اسم الفني (اختياري)"
+                  className="w-full h-[42px] px-3.5 rounded-xl bg-surface-container-low text-on-surface font-body-md focus:outline-none focus:ring-2 focus:ring-primary-container/40"
+                />
+              </div>
+
+              <PhoneField
+                label="رقم هاتف المستفيد (اختياري)"
                 value={beneficiaryPhone}
-                onChange={(e) => setBeneficiaryPhone(e.target.value)}
-                placeholder="رقم هاتف المستفيد (اختياري)"
-                className="w-full h-[38px] px-3.5 rounded-xl bg-surface-container-low/70 text-on-surface font-body-sm focus:outline-none"
+                onChange={setBeneficiaryPhone}
+                isInternational={isBeneficiaryPhoneIntl}
+                onToggleInternational={setIsBeneficiaryPhoneIntl}
+                compact
               />
             </div>
 
-            <div className="md:col-span-7 flex flex-col gap-1.5">
+            <div className="md:col-span-6 flex flex-col gap-1.5">
               <label className="font-label-md text-on-surface font-semibold flex items-center justify-between">
-                <span>إرفاق إيصال التحويل / صورة الفاتورة</span>
-                <span className="text-outline text-xs">PDF, PNG, JPG (حتى 5MB)</span>
+                <span>إرفاق صورة الفاتورة أو الإيصال (اختياري)</span>
+                <span className="text-outline text-xs">PDF, PNG, JPG</span>
               </label>
-              <label className="w-full h-[88px] rounded-xl bg-surface-container-low/70 hover:bg-surface-container transition-all flex items-center justify-center p-3 cursor-pointer gap-3 border border-dashed border-outline-variant">
+              <label className="w-full min-h-[104px] rounded-xl bg-surface-container-low/70 hover:bg-surface-container transition-all flex items-center justify-center p-3 cursor-pointer gap-3 border border-dashed border-outline-variant">
                 <input
                   type="file"
                   accept="image/*,.pdf"
@@ -244,18 +249,27 @@ export const AddExpenseModal: React.FC = () => {
                     if (f) setAttachmentName(f.name);
                   }}
                 />
-                <div className="w-10 h-10 rounded-full bg-surface-container-lowest flex items-center justify-center shadow-sm text-primary-container">
+                <div className="w-10 h-10 rounded-full bg-surface-container-lowest flex items-center justify-center shadow-sm text-primary-container shrink-0">
                   <span className="material-symbols-outlined text-xl">cloud_upload</span>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span className="font-label-md text-on-surface block font-bold">
-                    انقر لاختيار ملف أو اسحبه إلى هنا
+                    اختر ملف أو صورة (اختياري)
                   </span>
-                  <span className="font-body-sm text-outline block">
-                    {attachmentName ? `تم إرفاق: ${attachmentName}` : 'لم يتم إرفاق ملف بعد'}
+                  <span className="font-body-sm text-outline block truncate">
+                    {attachmentName ? `تم إرفاق: ${attachmentName}` : 'بدون مرفق'}
                   </span>
                 </div>
               </label>
+              {attachmentName && (
+                <button
+                  type="button"
+                  onClick={() => setAttachmentName('')}
+                  className="self-start text-xs text-error font-bold hover:underline"
+                >
+                  إزالة الملف المرفق
+                </button>
+              )}
             </div>
           </div>
 
@@ -268,10 +282,10 @@ export const AddExpenseModal: React.FC = () => {
                 </div>
                 <div>
                   <span className="font-label-lg text-on-surface font-bold block">
-                    تثبيت كمصروف دوري ثابت (خصم متكرر شهرياً)
+                    تثبيت كمصروف شهري ثابت (يتكرر تلقائياً كل شهر)
                   </span>
                   <span className="font-body-sm text-outline block">
-                    سيقوم النظام بتذكير الخزينة وتجهيز القيد آلياً في كل دورة محاسبية.
+                    مناسب للإيجار والرواتب والفواتير الثابتة لتسجيلها بسهولة كل شهر.
                   </span>
                 </div>
               </div>
@@ -295,7 +309,7 @@ export const AddExpenseModal: React.FC = () => {
             {isRecurring && (
               <div className="pt-3 border-t border-outline-variant/20 grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs text-outline font-semibold">يوم الخصم الشهري</label>
+                  <label className="text-xs text-outline font-semibold">يوم الدفع الشهري</label>
                   <select
                     value={recurringDay}
                     onChange={(e) => setRecurringDay(e.target.value)}
@@ -311,7 +325,7 @@ export const AddExpenseModal: React.FC = () => {
                   </select>
                 </div>
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs text-outline font-semibold">تاريخ سريان القاعدة</label>
+                  <label className="text-xs text-outline font-semibold">بداية من تاريخ</label>
                   <input
                     type="date"
                     value={startDate}
@@ -321,7 +335,7 @@ export const AddExpenseModal: React.FC = () => {
                 </div>
                 <div className="flex flex-col justify-end">
                   <div className="h-9 px-3 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-label-sm font-bold flex items-center justify-between">
-                    <span>القاعدة الشهرية:</span>
+                    <span>المبلغ الشهري:</span>
                     <span className="tabular-nums">{formatCurrency(amount)}</span>
                   </div>
                 </div>
@@ -330,11 +344,12 @@ export const AddExpenseModal: React.FC = () => {
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label className="font-label-md text-on-surface font-semibold">البيان والملاحظات الإضافية</label>
+            <label className="font-label-md text-on-surface font-semibold">ملاحظات إضافية (اختياري)</label>
             <textarea
               rows={2}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
+              placeholder="أي تفاصيل أو ملاحظات أخرى..."
               className="w-full px-3.5 py-2.5 rounded-xl bg-surface-container-low text-on-surface font-body-md focus:outline-none"
             />
           </div>
@@ -345,7 +360,7 @@ export const AddExpenseModal: React.FC = () => {
               onClick={closeModal}
               className="w-full sm:w-auto h-[42px] px-5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface font-label-md"
             >
-              إلغاء الأمر
+              إلغاء
             </button>
             <div className="flex items-center gap-2.5 w-full sm:w-auto">
               <button
@@ -354,14 +369,14 @@ export const AddExpenseModal: React.FC = () => {
                 className="flex-1 sm:flex-initial h-[42px] px-4 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-md flex items-center justify-center gap-2"
               >
                 <span className="material-symbols-outlined text-lg text-outline">print</span>
-                <span>حفظ وطباعة إذن صرف (PDF)</span>
+                <span>حفظ وطباعة الإيصال (PDF)</span>
               </button>
               <button
                 type="submit"
                 className="flex-1 sm:flex-initial h-[42px] px-6 rounded-xl bg-gradient-to-l from-primary-container to-secondary-container text-on-primary font-label-lg font-bold shadow-[0_8px_18px_rgba(255,107,87,0.35)] hover:brightness-105 flex items-center justify-center gap-2"
               >
                 <span className="material-symbols-outlined text-xl">check_circle</span>
-                <span>حفظ وتسجيل المصروف</span>
+                <span>حفظ المصروف</span>
               </button>
             </div>
           </div>
@@ -370,3 +385,4 @@ export const AddExpenseModal: React.FC = () => {
     </div>
   );
 };
+

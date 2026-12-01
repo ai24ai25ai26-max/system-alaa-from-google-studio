@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useERP } from '../context/ERPContext';
 import { downloadCsv, formatCurrency } from '../utils/format';
+import { buildWhatsAppHref } from '../utils/egypt';
 
 export const CustomersView: React.FC = () => {
   const { customers, openModal, showToast } = useERP();
@@ -38,7 +39,7 @@ export const CustomersView: React.FC = () => {
         <div>
           <h1 className="font-headline-lg text-on-surface">إدارة العملاء وقاعدة البيانات</h1>
           <p className="font-body-md text-on-surface-variant">
-            متابعة أرصدة العملاء، حدود الائتمان، كشوفات الحساب، والتحصيل السريع
+            متابعة أرصدة العملاء، سجل التعاملات، والتحصيل السريع
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -63,7 +64,7 @@ export const CustomersView: React.FC = () => {
             className="h-[42px] px-4 rounded-xl bg-surface-container-high text-on-surface font-label-md flex items-center gap-1.5"
           >
             <span className="material-symbols-outlined text-lg text-emerald-600">payments</span>
-            <span>تحصيل دفعة عميل</span>
+            <span>استلام فلوس من عميل</span>
           </button>
           <button
             type="button"
@@ -85,7 +86,7 @@ export const CustomersView: React.FC = () => {
           </span>
         </div>
         <div className="p-4 rounded-2xl bg-surface-container-lowest/85 shadow-sm border border-outline-variant/20">
-          <span className="font-label-sm text-outline block">مديونيات مستحقة لنا (آجل)</span>
+          <span className="font-label-sm text-outline block">فلوس لنا عند العملاء (آجل)</span>
           <span className="font-headline-md font-extrabold text-primary mt-1 block">
             {formatCurrency(totalReceivables)}
           </span>
@@ -97,7 +98,7 @@ export const CustomersView: React.FC = () => {
           </span>
         </div>
         <div className="p-4 rounded-2xl bg-surface-container-lowest/85 shadow-sm border border-outline-variant/20">
-          <span className="font-label-sm text-outline block">تراكمي مشتريات العملاء</span>
+          <span className="font-label-sm text-outline block">إجمالي مشتريات العملاء</span>
           <span className="font-headline-md font-extrabold text-emerald-600 mt-1 block">
             {formatCurrency(totalSalesAll)}
           </span>
@@ -144,7 +145,7 @@ export const CustomersView: React.FC = () => {
                   : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container'
               }`}
             >
-              عليهم مستحقات فقط
+              عليهم مبالغ متبقية فقط
             </button>
           </div>
         </div>
@@ -157,17 +158,16 @@ export const CustomersView: React.FC = () => {
             <thead className="bg-surface-container-low text-outline font-label-sm">
               <tr>
                 <th className="p-3.5">العميل</th>
-                <th className="p-3.5">التصنيف</th>
+                <th className="p-3.5">النوع</th>
                 <th className="p-3.5">التواصل</th>
                 <th className="p-3.5">إجمالي المشتريات</th>
-                <th className="p-3.5">الرصيد المستحق</th>
-                <th className="p-3.5">حد الائتمان</th>
+                <th className="p-3.5">المتبقي عليه</th>
                 <th className="p-3.5 text-center">إجراءات</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-outline-variant/15 tabular-nums">
               {filtered.map((c) => {
-                const usagePct = c.creditLimit > 0 ? Math.min(100, Math.round((c.balance / c.creditLimit) * 100)) : 0;
+                const waHref = buildWhatsAppHref(c.phone, `أهلاً بك يا ${c.name}`);
                 return (
                   <tr key={c.id} className="hover:bg-surface-container-low/50 transition-colors">
                     <td className="p-3.5">
@@ -204,18 +204,6 @@ export const CustomersView: React.FC = () => {
                     <td className="p-3.5 font-extrabold text-primary">
                       {c.balance > 0 ? formatCurrency(c.balance) : 'خالص (0 ج.م)'}
                     </td>
-                    <td className="p-3.5 w-40">
-                      <div className="text-xs text-outline mb-1 flex justify-between">
-                        <span>{usagePct}%</span>
-                        <span>{formatCurrency(c.creditLimit)}</span>
-                      </div>
-                      <div className="h-1.5 rounded-full bg-surface-container overflow-hidden">
-                        <div
-                          className="h-full bg-primary-container rounded-full"
-                          style={{ width: `${usagePct}%` }}
-                        />
-                      </div>
-                    </td>
                     <td className="p-3.5 text-center">
                       <div className="inline-flex items-center gap-1">
                         <button
@@ -223,14 +211,14 @@ export const CustomersView: React.FC = () => {
                           onClick={() => openModal({ type: 'statement', partyType: 'customer', partyId: c.id })}
                           className="px-2.5 py-1 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface font-label-sm font-bold"
                         >
-                          كشف حساب
+                          سجل التعاملات
                         </button>
                         <button
                           type="button"
                           onClick={() => openModal({ type: 'payment', mode: 'receipt', partyId: c.id })}
                           className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500 hover:text-white text-emerald-700 dark:text-emerald-300 font-label-sm font-bold transition-colors"
                         >
-                          تحصيل
+                          تحصيل فلوس
                         </button>
                         <button
                           type="button"
@@ -240,16 +228,24 @@ export const CustomersView: React.FC = () => {
                         >
                           <span className="material-symbols-outlined text-lg">edit</span>
                         </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            showToast(`تم تجهيز رسالة واتساب إلى ${c.name}`, `الرقم: ${c.phone}`, 'info')
-                          }
-                          className="p-1.5 rounded-lg hover:bg-emerald-500/15 text-emerald-600"
-                          title="مراسلة واتساب"
-                        >
-                          <span className="material-symbols-outlined text-lg">chat</span>
-                        </button>
+                        {waHref ? (
+                          <a
+                            href={waHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-1.5 rounded-lg hover:bg-emerald-500/15 text-emerald-600 inline-flex items-center justify-center"
+                            title="فتح محادثة واتساب مباشرة"
+                          >
+                            <span className="material-symbols-outlined text-lg">chat</span>
+                          </a>
+                        ) : (
+                          <span
+                            className="p-1.5 rounded-lg text-outline/40 inline-flex items-center justify-center"
+                            title="لا يوجد رقم هاتف صالح"
+                          >
+                            <span className="material-symbols-outlined text-lg">chat</span>
+                          </span>
+                        )}
                       </div>
                     </td>
                   </tr>

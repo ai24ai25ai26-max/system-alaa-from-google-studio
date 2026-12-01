@@ -8,7 +8,9 @@ import {
   ShippingPayer,
 } from '../types/erp';
 import { formatCurrency } from '../utils/format';
+import { isValidPhone, normalizeEgyptPhone } from '../utils/egypt';
 import { SmartImage } from '../components/common/SmartImage';
+import { PhoneField } from '../components/common/PhoneField';
 
 export const POSView: React.FC = () => {
   const {
@@ -22,12 +24,18 @@ export const POSView: React.FC = () => {
 
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('الكل');
+  const [customerMode, setCustomerMode] = useState<'registered' | 'manual'>('registered');
   const [customerId, setCustomerId] = useState('walkin');
+  const [manualName, setManualName] = useState('');
+  const [manualPhone, setManualPhone] = useState('');
+  const [isInternational, setIsInternational] = useState(false);
+  const [saveAsNewCustomer, setSaveAsNewCustomer] = useState(true);
+
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('كاش');
   const [couponCode, setCouponCode] = useState('');
   const [manualDiscount, setManualDiscount] = useState(0);
   const [showShipping, setShowShipping] = useState(false);
-  const [shippingCompany, setShippingCompany] = useState<ShippingCompany>('بوسطة');
+  const [shippingCompany, setShippingCompany] = useState<ShippingCompany>('أرجنت');
   const [trackingNumber, setTrackingNumber] = useState('');
   const [shippingCost, setShippingCost] = useState(0);
   const [shippingPayer, setShippingPayer] = useState<ShippingPayer>('customer');
@@ -42,6 +50,7 @@ export const POSView: React.FC = () => {
       sku: p.sku,
       name: p.name,
       unitPrice: p.sellPrice,
+      costPrice: p.costPrice,
       qty: 1,
       image: p.image,
     }));
@@ -87,6 +96,7 @@ export const POSView: React.FC = () => {
           sku: prod.sku,
           name: prod.name,
           unitPrice: prod.sellPrice,
+          costPrice: prod.costPrice,
           qty: 1,
           image: prod.image,
         },
@@ -112,13 +122,68 @@ export const POSView: React.FC = () => {
   const netTotal = Math.max(0, subtotal - totalDiscount + shippingAddedToCustomer);
   const appliedDeposit = Math.min(netTotal, Math.max(0, depositAmount));
 
+  // Customer info is ONLY required if payment is آجل (deferred) OR partial deposit (< full total)
+  const isPartialOrDeferred =
+    paymentMethod === 'آجل' || (appliedDeposit > 0 && appliedDeposit < netTotal);
+
   const handleCheckout = () => {
     if (cart.length === 0) {
       showToast('السلة فارغة', 'أضف منتجاً واحداً على الأقل لإتمام البيع', 'warning');
       return;
     }
+
+    if (isPartialOrDeferred) {
+      if (customerMode === 'registered' && customerId === 'walkin') {
+        showToast(
+          'بيانات العميل مطلوبة للبيع الآجل',
+          'اختر عميلاً مسجلاً أو أدخل اسم العميل ورقمه بالأسفل لأن المبلغ غير مدفوع بالكامل',
+          'warning'
+        );
+        return;
+      }
+      if (customerMode === 'manual') {
+        if (!manualName.trim() || !manualPhone.trim()) {
+          showToast(
+            'بيانات العميل مطلوبة',
+            'اكتب اسم العميل ورقم هاتفه بالأسفل لحفظ المتبقي على حسابه',
+            'warning'
+          );
+          return;
+        }
+        if (!isValidPhone(manualPhone, isInternational)) {
+          showToast(
+            'رقم الهاتف غير صحيح',
+            isInternational ? 'أدخل رقم هاتف صحيح' : 'الرقم المصري يجب أن يتكون من 11 رقماً',
+            'warning'
+          );
+          return;
+        }
+      }
+    } else if (customerMode === 'manual' && manualPhone.trim() && !isValidPhone(manualPhone, isInternational)) {
+      showToast(
+        'رقم الهاتف غير صحيح',
+        isInternational ? 'أدخل رقم هاتف صحيح' : 'الرقم المصري يجب أن يتكون من 11 رقماً',
+        'warning'
+      );
+      return;
+    }
+
+    const formattedPhone = isInternational
+      ? manualPhone.trim()
+      : normalizeEgyptPhone(manualPhone) || manualPhone.trim();
+
+    const customerInfo =
+      customerMode === 'manual' && (manualName.trim() || formattedPhone)
+        ? {
+            name: manualName.trim() || 'عميل نقدي',
+            phone: formattedPhone || '—',
+          }
+        : undefined;
+
     createOrder({
-      customerId,
+      customerId: customerMode === 'manual' && customerInfo ? 'manual' : customerId,
+      customerInfo,
+      saveAsNewCustomer: customerMode === 'manual' && Boolean(manualName.trim()) ? saveAsNewCustomer : false,
       items: cart,
       discount: totalDiscount,
       paymentMethod,
@@ -129,8 +194,8 @@ export const POSView: React.FC = () => {
       shippingPayer,
       depositAmount: appliedDeposit,
       notes: showShipping
-        ? `فاتورة POS مع شحن (${shippingCompany}) — وردية #104`
-        : 'فاتورة نقطة بيع فورية — وردية #104',
+        ? `فاتورة كاشير مع شحن (${shippingCompany}) — وردية #104`
+        : 'فاتورة كاشير سريعة — وردية #104',
     });
     setCart([]);
     setManualDiscount(0);
@@ -139,9 +204,14 @@ export const POSView: React.FC = () => {
     setTrackingNumber('');
     setShippingCost(0);
     setDepositAmount(0);
+    setCustomerId('walkin');
+    setCustomerMode('registered');
+    setManualName('');
+    setManualPhone('');
+    setPaymentMethod('كاش');
   };
 
-  // F10 Checkout & Ctrl+D Drawer hotkeys matching Stitch POS HTML
+  // F10 Checkout & Ctrl+D Drawer hotkeys
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'F10') {
@@ -149,7 +219,7 @@ export const POSView: React.FC = () => {
         handleCheckout();
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
         e.preventDefault();
-        showToast('تم فتح درج النقدية (Cash Drawer)', 'تم تسجيل حركة فتح يدوي للدرج بالوردية #104', 'info');
+        showToast('تم فتح درج النقدية (Cash Drawer)', 'تم تسجيل فتح يدوي للدرج بالوردية #104', 'info');
       }
     };
     window.addEventListener('keydown', onKey);
@@ -230,7 +300,7 @@ export const POSView: React.FC = () => {
 
       {/* Main Split Grid: Products (7 cols) + Sticky Cart (5 cols) */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-space-md items-start">
-        {/* Right Column (RTL): Search, Categories, Product Grid */}
+        {/* Products Catalog (Left visually in RTL is col-span-7 first) */}
         <div className="xl:col-span-7 space-y-space-md order-2 xl:order-1">
           <div className="p-4 rounded-2xl bg-surface-container-lowest/85 backdrop-blur-xl shadow-sm border border-outline-variant/20 space-y-3">
             <form onSubmit={handleBarcodeSubmit} className="relative">
@@ -354,9 +424,9 @@ export const POSView: React.FC = () => {
           </div>
         </div>
 
-        {/* Left Column (RTL): Sticky Checkout Panel */}
+        {/* Sticky Checkout Panel: Products & Payment FIRST (top), Optional Customer & Shipping BELOW */}
         <div className="xl:col-span-5 order-1 xl:order-2 xl:sticky xl:top-20">
-          <div className="rounded-3xl bg-surface-container-lowest/95 backdrop-blur-2xl shadow-xl border border-outline-variant/30 p-5 space-y-4">
+          <div className="rounded-3xl bg-surface-container-lowest/95 backdrop-blur-2xl shadow-xl border border-outline-variant/30 p-5 space-y-3.5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <span className="material-symbols-outlined text-primary text-xl">shopping_cart</span>
@@ -367,33 +437,8 @@ export const POSView: React.FC = () => {
               </span>
             </div>
 
-            {/* Customer Select */}
-            <div className="flex items-center gap-2 p-1.5 rounded-xl bg-surface-container-low">
-              <span className="material-symbols-outlined text-outline text-lg pr-2">person</span>
-              <select
-                value={customerId}
-                onChange={(e) => setCustomerId(e.target.value)}
-                className="bg-transparent flex-1 text-on-surface font-label-md focus:outline-none cursor-pointer h-8"
-              >
-                <option value="walkin">عميل نقدي عام (Cash Walk-in)</option>
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({c.type})
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                onClick={() => openModal({ type: 'add-customer' })}
-                title="إضافة عميل جديد"
-                className="w-8 h-8 rounded-lg bg-surface-container-lowest flex items-center justify-center text-primary shadow-xs hover:bg-primary-container hover:text-on-primary transition-all"
-              >
-                <span className="material-symbols-outlined text-base">person_add</span>
-              </button>
-            </div>
-
-            {/* Cart Rows */}
-            <div className="max-h-64 overflow-y-auto space-y-2.5 pr-1">
+            {/* 1. Cart Rows FIRST for maximum cashier speed */}
+            <div className="max-h-64 overflow-y-auto space-y-2 pr-1">
               {cart.map((item) => (
                 <div
                   key={item.productId}
@@ -440,12 +485,12 @@ export const POSView: React.FC = () => {
               ))}
               {cart.length === 0 && (
                 <div className="py-8 text-center text-outline font-body-sm">
-                  السلة فارغة — انقر على أي صنف للإضافة السريعة
+                  السلة فارغة — اضغط على أي صنف لإضافته فوراً
                 </div>
               )}
             </div>
 
-            {/* Discount & Coupon */}
+            {/* 2. Discount & Coupon */}
             <div className="grid grid-cols-2 gap-2">
               <input
                 type="text"
@@ -464,7 +509,185 @@ export const POSView: React.FC = () => {
               />
             </div>
 
-            {/* Collapsible Shipping & Courier Panel */}
+            {/* 3. Totals Breakdown (Net Prices — No VAT) */}
+            <div className="p-3.5 rounded-2xl bg-surface-container-low/80 space-y-1.5 text-sm tabular-nums">
+              <div className="flex justify-between">
+                <span className="text-outline">المجموع الفرعي الصافي:</span>
+                <span className="font-bold text-on-surface">{formatCurrency(subtotal)}</span>
+              </div>
+              {effectiveShipping > 0 && (
+                <div className="flex justify-between">
+                  <span className="text-outline">
+                    الشحن ({shippingPayer === 'customer' ? 'على العميل' : 'على التاجر'}):
+                  </span>
+                  <span className="font-bold text-tertiary">
+                    {shippingPayer === 'customer' ? `+${formatCurrency(effectiveShipping)}` : '0 ج.م (مجاني)'}
+                  </span>
+                </div>
+              )}
+              {totalDiscount > 0 && (
+                <div className="flex justify-between text-emerald-600 font-bold">
+                  <span>إجمالي الخصومات:</span>
+                  <span>-{formatCurrency(totalDiscount)}</span>
+                </div>
+              )}
+              <div className="flex justify-between pt-2 border-t border-outline-variant/25 text-lg font-extrabold text-primary">
+                <span>الإجمالي المطلوب:</span>
+                <span>{formatCurrency(netTotal)}</span>
+              </div>
+              {appliedDeposit > 0 && (
+                <div className="flex justify-between text-xs font-bold text-emerald-600 pt-1">
+                  <span>المدفوع الآن ({formatCurrency(appliedDeposit)}):</span>
+                  <span>المتبقي على العميل {formatCurrency(Math.max(0, netTotal - appliedDeposit))}</span>
+                </div>
+              )}
+            </div>
+
+            {/* 4. 5 Standardized Payment Methods */}
+            <div className="grid grid-cols-5 gap-1.5">
+              {(['كاش', 'إنستاباي', 'فودافون كاش', 'تحويل بنكي', 'آجل'] as PaymentMethod[]).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setPaymentMethod(m)}
+                  className={`py-2 px-1 rounded-xl font-label-sm text-center transition-all ${
+                    paymentMethod === m
+                      ? 'bg-primary-container text-on-primary font-bold shadow-sm'
+                      : 'bg-surface-container-low text-on-surface hover:bg-surface-container'
+                  }`}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+
+            {/* Partial Payment / Deposit quick field when آجل */}
+            {paymentMethod === 'آجل' && (
+              <div className="flex items-center gap-2 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25">
+                <label className="font-label-sm text-amber-800 dark:text-amber-300 font-bold whitespace-nowrap">
+                  مبلغ مدفوع مقدماً (اختياري):
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={netTotal}
+                  value={depositAmount || ''}
+                  onChange={(e) => setDepositAmount(Math.max(0, Number(e.target.value) || 0))}
+                  placeholder="0 ج.م"
+                  className="flex-1 h-8 px-2.5 rounded-lg bg-surface-container-lowest text-on-surface font-mono font-bold text-xs tabular-nums focus:outline-none"
+                />
+              </div>
+            )}
+
+            {/* 5. Checkout CTA */}
+            <button
+              type="button"
+              onClick={handleCheckout}
+              disabled={cart.length === 0}
+              className="w-full h-12 rounded-2xl bg-gradient-to-l from-primary-container to-secondary-container text-on-primary font-headline-sm font-bold shadow-[0_8px_20px_rgba(255,107,87,0.35)] hover:brightness-105 disabled:opacity-50 flex items-center justify-center gap-2 transition-all"
+            >
+              <span className="material-symbols-outlined text-xl">bolt</span>
+              <span>إتمام الدفع وإصدار الفاتورة (F10)</span>
+            </button>
+
+            {/* 6. Customer Details BELOW (Optional for Cash, Required ONLY if Deferred / Partial Payment) */}
+            <div
+              className={`rounded-2xl p-3 border space-y-2.5 transition-all ${
+                isPartialOrDeferred
+                  ? 'bg-amber-500/10 border-amber-500/40 ring-1 ring-amber-500/30'
+                  : 'bg-surface-container-low/60 border-outline-variant/20'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-base text-outline">person</span>
+                  <span className="font-label-sm font-bold text-on-surface">
+                    بيانات العميل {isPartialOrDeferred ? '(مطلوبة للدفع الآجل / الجزئي)' : '(اختياري)'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1 bg-surface-container p-0.5 rounded-lg text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setCustomerMode('registered')}
+                    className={`px-2 py-0.5 rounded-md font-bold ${
+                      customerMode === 'registered'
+                        ? 'bg-surface-container-lowest text-primary shadow-xs'
+                        : 'text-outline'
+                    }`}
+                  >
+                    عميل مسجل
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCustomerMode('manual')}
+                    className={`px-2 py-0.5 rounded-md font-bold ${
+                      customerMode === 'manual'
+                        ? 'bg-surface-container-lowest text-primary shadow-xs'
+                        : 'text-outline'
+                    }`}
+                  >
+                    إدخال سريع
+                  </button>
+                </div>
+              </div>
+
+              {customerMode === 'registered' ? (
+                <div className="flex items-center gap-2">
+                  <select
+                    value={customerId}
+                    onChange={(e) => setCustomerId(e.target.value)}
+                    className="flex-1 h-9 px-2.5 rounded-xl bg-surface-container-lowest text-on-surface font-label-sm focus:outline-none"
+                  >
+                    <option value="walkin">عميل نقدي عام (بدون بيانات)</option>
+                    {customers.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({c.type}) — {c.phone}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => openModal({ type: 'add-customer' })}
+                    title="إضافة عميل جديد"
+                    className="w-9 h-9 rounded-xl bg-surface-container-lowest flex items-center justify-center text-primary shadow-xs hover:bg-primary-container hover:text-on-primary transition-all shrink-0"
+                  >
+                    <span className="material-symbols-outlined text-base">person_add</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={manualName}
+                      onChange={(e) => setManualName(e.target.value)}
+                      placeholder={isPartialOrDeferred ? 'اسم العميل *' : 'اسم العميل (اختياري)'}
+                      className="h-9 px-2.5 rounded-xl bg-surface-container-lowest text-on-surface font-body-sm focus:outline-none"
+                    />
+                    <PhoneField
+                      compact
+                      value={manualPhone}
+                      onChange={setManualPhone}
+                      isInternational={isInternational}
+                      onToggleInternational={setIsInternational}
+                      placeholder={isPartialOrDeferred ? 'رقم الهاتف *' : 'رقم الهاتف (اختياري)'}
+                      inputClassName="h-9 px-2.5 rounded-xl bg-surface-container-lowest text-on-surface font-mono text-xs focus:outline-none"
+                    />
+                  </div>
+                  <label className="inline-flex items-center gap-1.5 text-[11px] text-on-surface-variant cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={saveAsNewCustomer}
+                      onChange={(e) => setSaveAsNewCustomer(e.target.checked)}
+                      className="w-3.5 h-3.5 accent-emerald-600"
+                    />
+                    <span>حفظ بيانات العميل تلقائياً في دليل العملاء</span>
+                  </label>
+                </div>
+              )}
+            </div>
+
+            {/* 7. Collapsible Shipping & Transport Panel BELOW */}
             <div className="rounded-2xl bg-surface-container-low/70 border border-outline-variant/20 overflow-hidden">
               <button
                 type="button"
@@ -473,7 +696,7 @@ export const POSView: React.FC = () => {
               >
                 <span className="flex items-center gap-2 font-label-md font-bold text-on-surface">
                   <span className="material-symbols-outlined text-lg text-tertiary">local_shipping</span>
-                  <span>بيانات الشحن والمندوب والعربون</span>
+                  <span>الشحن والنقل والعربون (اختياري)</span>
                   {showShipping && effectiveShipping > 0 && (
                     <span className="px-2 py-0.5 rounded-full bg-tertiary-fixed text-tertiary text-[11px]">
                       {shippingCompany}
@@ -493,16 +716,17 @@ export const POSView: React.FC = () => {
                       onChange={(e) => setShippingCompany(e.target.value as ShippingCompany)}
                       className="h-9 px-2.5 rounded-xl bg-surface-container-lowest text-on-surface font-label-sm focus:outline-none"
                     >
-                      <option value="بوسطة">بوسطة (Bosta)</option>
-                      <option value="مندوب خاص">مندوب خاص</option>
-                      <option value="أوتو">أوتو (OTO)</option>
-                      <option value="أخرى">شركة أخرى</option>
+                      <option value="أرجنت">أرجنت (Urgent)</option>
+                      <option value="عربية ربع نقل">عربية ربع نقل</option>
+                      <option value="عربية نص نقل">عربية نص نقل</option>
+                      <option value="عربية جامبو">عربية جامبو</option>
+                      <option value="أخرى">وسيلة نقل أخرى</option>
                     </select>
                     <input
                       type="text"
                       value={trackingNumber}
                       onChange={(e) => setTrackingNumber(e.target.value)}
-                      placeholder="رقم البوليصة"
+                      placeholder="رقم الشحنة (اختياري)"
                       className="h-9 px-2.5 rounded-xl bg-surface-container-lowest text-on-surface font-mono text-xs focus:outline-none"
                     />
                   </div>
@@ -535,69 +759,6 @@ export const POSView: React.FC = () => {
                 </div>
               )}
             </div>
-
-            {/* Totals Breakdown (Net Prices — No VAT) */}
-            <div className="p-3.5 rounded-2xl bg-surface-container-low/80 space-y-1.5 text-sm tabular-nums">
-              <div className="flex justify-between">
-                <span className="text-outline">المجموع الفرعي الصافي:</span>
-                <span className="font-bold text-on-surface">{formatCurrency(subtotal)}</span>
-              </div>
-              {effectiveShipping > 0 && (
-                <div className="flex justify-between">
-                  <span className="text-outline">
-                    الشحن ({shippingPayer === 'customer' ? 'على العميل' : 'على التاجر'}):
-                  </span>
-                  <span className="font-bold text-tertiary">
-                    {shippingPayer === 'customer' ? `+${formatCurrency(effectiveShipping)}` : '0 ج.م (مجاني)'}
-                  </span>
-                </div>
-              )}
-              {totalDiscount > 0 && (
-                <div className="flex justify-between text-emerald-600 font-bold">
-                  <span>إجمالي الخصومات:</span>
-                  <span>-{formatCurrency(totalDiscount)}</span>
-                </div>
-              )}
-              <div className="flex justify-between pt-2 border-t border-outline-variant/25 text-lg font-extrabold text-primary">
-                <span>الإجمالي المطلوب:</span>
-                <span>{formatCurrency(netTotal)}</span>
-              </div>
-              {appliedDeposit > 0 && (
-                <div className="flex justify-between text-xs font-bold text-emerald-600 pt-1">
-                  <span>عربون محصل مقدماً ({formatCurrency(appliedDeposit)}):</span>
-                  <span>المتبقي {formatCurrency(Math.max(0, netTotal - appliedDeposit))}</span>
-                </div>
-              )}
-            </div>
-
-            {/* 5 Standardized Payment Methods */}
-            <div className="grid grid-cols-5 gap-1.5">
-              {(['كاش', 'إنستاباي', 'فودافون كاش', 'تحويل بنكي', 'آجل'] as PaymentMethod[]).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setPaymentMethod(m)}
-                  className={`py-2 px-1 rounded-xl font-label-sm text-center transition-all ${
-                    paymentMethod === m
-                      ? 'bg-primary-container text-on-primary font-bold shadow-sm'
-                      : 'bg-surface-container-low text-on-surface hover:bg-surface-container'
-                  }`}
-                >
-                  {m}
-                </button>
-              ))}
-            </div>
-
-            {/* Checkout CTA */}
-            <button
-              type="button"
-              onClick={handleCheckout}
-              disabled={cart.length === 0}
-              className="w-full h-12 rounded-2xl bg-gradient-to-l from-primary-container to-secondary-container text-on-primary font-headline-sm font-bold shadow-[0_8px_20px_rgba(255,107,87,0.35)] hover:brightness-105 disabled:opacity-50 flex items-center justify-center gap-2 transition-all"
-            >
-              <span className="material-symbols-outlined text-xl">bolt</span>
-              <span>إتمام الدفع وإصدار الفاتورة (F10)</span>
-            </button>
           </div>
         </div>
       </div>

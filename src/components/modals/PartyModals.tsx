@@ -1,30 +1,44 @@
 import React, { useState } from 'react';
 import { useERP } from '../../context/ERPContext';
 import { formatCurrency } from '../../utils/format';
-import { EGYPTIAN_GOVERNORATES, isValidEgyptPhone, normalizeEgyptPhone } from '../../utils/egypt';
+import { EGYPTIAN_GOVERNORATES, isValidPhone, normalizeEgyptPhone } from '../../utils/egypt';
+import { PhoneField } from '../common/PhoneField';
+
+const PAYMENT_CHANNELS = [
+  { id: 'acc-cash', label: 'كاش' },
+  { id: 'acc-instapay', label: 'إنستاباي' },
+  { id: 'acc-wallet', label: 'فودافون كاش' },
+  { id: 'acc-bank', label: 'تحويل بنكي' },
+];
 
 export const AddCustomerModal: React.FC = () => {
-  const { modal, closeModal, addCustomer, updateCustomer } = useERP();
+  const { modal, closeModal, addCustomer, updateCustomer, showToast } = useERP();
   const editCustomer = modal.type === 'add-customer' ? modal.editCustomer : null;
 
   const [name, setName] = useState(editCustomer?.name ?? '');
   const [company, setCompany] = useState(editCustomer?.company ?? '');
   const [phone, setPhone] = useState(editCustomer?.phone ?? '');
+  const [isInternational, setIsInternational] = useState(false);
   const [email, setEmail] = useState(editCustomer?.email ?? '');
   const [type, setType] = useState<'VIP' | 'نقدي' | 'آجل'>(editCustomer?.type ?? 'نقدي');
-  const [creditLimit, setCreditLimit] = useState(editCustomer?.creditLimit ?? 25000);
   const [balance, setBalance] = useState(editCustomer?.balance ?? 0);
   const [governorate, setGovernorate] = useState(editCustomer?.governorate ?? 'القاهرة');
   const [address, setAddress] = useState(editCustomer?.address ?? '');
 
   if (modal.type !== 'add-customer') return null;
 
-  const phoneInvalid = phone.trim().length > 0 && !isValidEgyptPhone(phone);
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !phone.trim()) return;
-    const cleanPhone = normalizeEgyptPhone(phone) || phone.trim();
+    if (!isValidPhone(phone, isInternational)) {
+      showToast(
+        'رقم الهاتف غير صحيح',
+        isInternational ? 'أدخل رقم هاتف صحيح' : 'الرقم المصري يجب أن يتكون من 11 رقماً',
+        'warning'
+      );
+      return;
+    }
+    const cleanPhone = isInternational ? phone.trim() : normalizeEgyptPhone(phone) || phone.trim();
 
     if (editCustomer) {
       updateCustomer({
@@ -34,7 +48,6 @@ export const AddCustomerModal: React.FC = () => {
         phone: cleanPhone,
         email: email.trim() || 'client@mail.com',
         type,
-        creditLimit,
         balance,
         governorate,
         address: address.trim() || governorate,
@@ -46,7 +59,6 @@ export const AddCustomerModal: React.FC = () => {
         phone: cleanPhone,
         email: email.trim() || 'client@mail.com',
         type,
-        creditLimit,
         balance,
         governorate,
         address: address.trim() || governorate,
@@ -61,7 +73,7 @@ export const AddCustomerModal: React.FC = () => {
       <div className="relative w-full max-w-xl rounded-2xl bg-surface-container-lowest/95 backdrop-blur-2xl shadow-2xl border border-outline-variant/30 overflow-hidden my-auto">
         <div className="px-6 py-4 bg-surface-container-low/80 border-b border-outline-variant/20 flex items-center justify-between">
           <h3 className="font-headline-sm text-on-surface font-bold">
-            {editCustomer ? `تعديل بيانات العميل — ${editCustomer.name}` : 'إضافة عميل جديد إلى قاعدة البيانات'}
+            {editCustomer ? `تعديل بيانات العميل — ${editCustomer.name}` : 'إضافة عميل جديد'}
           </h3>
           <button type="button" onClick={closeModal} className="w-8 h-8 rounded-xl bg-surface-container text-outline flex items-center justify-center">
             <span className="material-symbols-outlined text-lg">close</span>
@@ -69,7 +81,7 @@ export const AddCustomerModal: React.FC = () => {
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
             <div>
               <label className="font-label-sm text-on-surface font-semibold block mb-1">اسم العميل *</label>
               <input
@@ -90,21 +102,16 @@ export const AddCustomerModal: React.FC = () => {
                 className="w-full h-[42px] px-3 rounded-xl bg-surface-container-low text-on-surface focus:outline-none"
               />
             </div>
+            <PhoneField
+              label="رقم الموبايل / واتساب"
+              required
+              value={phone}
+              onChange={setPhone}
+              isInternational={isInternational}
+              onToggleInternational={setIsInternational}
+            />
             <div>
-              <label className="font-label-sm text-on-surface font-semibold block mb-1">رقم الموبايل (11 رقم مصري) *</label>
-              <input
-                type="text"
-                required
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="010xxxxxxxx"
-                className={`w-full h-[42px] px-3 rounded-xl bg-surface-container-low text-on-surface font-mono focus:outline-none ${
-                  phoneInvalid ? 'ring-2 ring-amber-500/60' : ''
-                }`}
-              />
-            </div>
-            <div>
-              <label className="font-label-sm text-on-surface font-semibold block mb-1">تصنيف العميل</label>
+              <label className="font-label-sm text-on-surface font-semibold block mb-1">نوع العميل</label>
               <select
                 value={type}
                 onChange={(e) => setType(e.target.value as typeof type)}
@@ -112,7 +119,7 @@ export const AddCustomerModal: React.FC = () => {
               >
                 <option value="VIP">عميل مميز (VIP)</option>
                 <option value="نقدي">عميل نقدي</option>
-                <option value="آجل">عميل آجل (تسهيلات ائتمانية)</option>
+                <option value="آجل">عميل آجل (حساب مفتوح)</option>
               </select>
             </div>
             <div>
@@ -130,7 +137,7 @@ export const AddCustomerModal: React.FC = () => {
               </select>
             </div>
             <div>
-              <label className="font-label-sm text-on-surface font-semibold block mb-1">العنوان بالتفصيل</label>
+              <label className="font-label-sm text-on-surface font-semibold block mb-1">العنوان بالتفصيل (اختياري)</label>
               <input
                 type="text"
                 value={address}
@@ -140,33 +147,24 @@ export const AddCustomerModal: React.FC = () => {
               />
             </div>
             <div>
-              <label className="font-label-sm text-on-surface font-semibold block mb-1">الحد الائتماني (ج.م)</label>
+              <label className="font-label-sm text-on-surface font-semibold block mb-1">رصيد سابق عليه (ج.م - اختياري)</label>
               <input
                 type="number"
-                value={creditLimit}
-                onChange={(e) => setCreditLimit(Math.max(0, Number(e.target.value) || 0))}
-                className="w-full h-[42px] px-3 rounded-xl bg-surface-container-low text-on-surface font-mono font-bold tabular-nums focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="font-label-sm text-on-surface font-semibold block mb-1">الرصيد المستحق حالياً (ج.م)</label>
-              <input
-                type="number"
+                min={0}
                 value={balance}
                 onChange={(e) => setBalance(Math.max(0, Number(e.target.value) || 0))}
                 className="w-full h-[42px] px-3 rounded-xl bg-surface-container-low text-on-surface font-mono font-bold tabular-nums focus:outline-none"
               />
             </div>
-          </div>
-
-          <div>
-            <label className="font-label-sm text-on-surface font-semibold block mb-1">البريد الإلكتروني (اختياري)</label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full h-[42px] px-3 rounded-xl bg-surface-container-low text-on-surface font-mono focus:outline-none"
-            />
+            <div>
+              <label className="font-label-sm text-on-surface font-semibold block mb-1">البريد الإلكتروني (اختياري)</label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full h-[42px] px-3 rounded-xl bg-surface-container-low text-on-surface font-mono focus:outline-none"
+              />
+            </div>
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
@@ -184,13 +182,15 @@ export const AddCustomerModal: React.FC = () => {
 };
 
 export const AddSupplierModal: React.FC = () => {
-  const { modal, closeModal, addSupplier, updateSupplier } = useERP();
+  const { modal, closeModal, addSupplier, updateSupplier, showToast } = useERP();
   const editSupplier = modal.type === 'add-supplier' ? modal.editSupplier : null;
 
   const [name, setName] = useState(editSupplier?.name ?? '');
   const [contactPerson, setContactPerson] = useState(editSupplier?.contactPerson ?? '');
   const [phone, setPhone] = useState(editSupplier?.phone ?? '');
+  const [isPhoneIntl, setIsPhoneIntl] = useState(false);
   const [secondaryPhone, setSecondaryPhone] = useState(editSupplier?.secondaryPhone ?? '');
+  const [isSecondaryIntl, setIsSecondaryIntl] = useState(false);
   const [governorate, setGovernorate] = useState(editSupplier?.governorate ?? 'القاهرة');
   const [address, setAddress] = useState(editSupplier?.address ?? '');
   const [balance, setBalance] = useState(editSupplier?.balance ?? 0);
@@ -201,9 +201,28 @@ export const AddSupplierModal: React.FC = () => {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !phone.trim()) return;
-    const cleanPhone = normalizeEgyptPhone(phone) || phone.trim();
+    if (!isValidPhone(phone, isPhoneIntl)) {
+      showToast(
+        'رقم الهاتف غير صحيح',
+        isPhoneIntl ? 'أدخل رقم هاتف صحيح' : 'الرقم المصري يجب أن يتكون من 11 رقماً',
+        'warning'
+      );
+      return;
+    }
+    if (secondaryPhone.trim() && !isValidPhone(secondaryPhone, isSecondaryIntl)) {
+      showToast(
+        'رقم الهاتف الإضافي غير صحيح',
+        isSecondaryIntl ? 'أدخل رقم هاتف صحيح' : 'الرقم المصري يجب أن يتكون من 11 رقماً',
+        'warning'
+      );
+      return;
+    }
+
+    const cleanPhone = isPhoneIntl ? phone.trim() : normalizeEgyptPhone(phone) || phone.trim();
     const cleanSecondary = secondaryPhone.trim()
-      ? normalizeEgyptPhone(secondaryPhone) || secondaryPhone.trim()
+      ? isSecondaryIntl
+        ? secondaryPhone.trim()
+        : normalizeEgyptPhone(secondaryPhone) || secondaryPhone.trim()
       : undefined;
 
     if (editSupplier) {
@@ -227,7 +246,6 @@ export const AddSupplierModal: React.FC = () => {
         secondaryPhone: cleanSecondary,
         email: 'supply@company.eg',
         paymentTerms: 'آجل 30 يوم',
-        creditLimit: 100000,
         balance,
         status: 'نشط',
         governorate,
@@ -252,7 +270,7 @@ export const AddSupplierModal: React.FC = () => {
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
             <div>
               <label className="font-label-sm text-on-surface font-semibold block mb-1">اسم المورد / المصنع / الورشة *</label>
               <input
@@ -265,36 +283,30 @@ export const AddSupplierModal: React.FC = () => {
               />
             </div>
             <div>
-              <label className="font-label-sm text-on-surface font-semibold block mb-1">اسم المسؤول أو المندوب</label>
+              <label className="font-label-sm text-on-surface font-semibold block mb-1">اسم المسؤول أو المندوب (اختياري)</label>
               <input
                 type="text"
                 value={contactPerson}
                 onChange={(e) => setContactPerson(e.target.value)}
-                placeholder="مثال: أ. طارق عبد الحميد"
+                placeholder="اختياري..."
                 className="w-full h-[42px] px-3 rounded-xl bg-surface-container-low text-on-surface focus:outline-none"
               />
             </div>
-            <div>
-              <label className="font-label-sm text-on-surface font-semibold block mb-1">رقم الهاتف / واتساب *</label>
-              <input
-                type="text"
-                required
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="010xxxxxxxx"
-                className="w-full h-[42px] px-3 rounded-xl bg-surface-container-low text-on-surface font-mono focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="font-label-sm text-on-surface font-semibold block mb-1">رقم هاتف إضافي (اختياري)</label>
-              <input
-                type="text"
-                value={secondaryPhone}
-                onChange={(e) => setSecondaryPhone(e.target.value)}
-                placeholder="011xxxxxxxx"
-                className="w-full h-[42px] px-3 rounded-xl bg-surface-container-low text-on-surface font-mono focus:outline-none"
-              />
-            </div>
+            <PhoneField
+              label="رقم الهاتف / واتساب"
+              required
+              value={phone}
+              onChange={setPhone}
+              isInternational={isPhoneIntl}
+              onToggleInternational={setIsPhoneIntl}
+            />
+            <PhoneField
+              label="رقم هاتف إضافي (اختياري)"
+              value={secondaryPhone}
+              onChange={setSecondaryPhone}
+              isInternational={isSecondaryIntl}
+              onToggleInternational={setIsSecondaryIntl}
+            />
             <div>
               <label className="font-label-sm text-on-surface font-semibold block mb-1">المحافظة</label>
               <select
@@ -310,7 +322,7 @@ export const AddSupplierModal: React.FC = () => {
               </select>
             </div>
             <div>
-              <label className="font-label-sm text-on-surface font-semibold block mb-1">رصيد دائن افتتاحي (مستحقات له)</label>
+              <label className="font-label-sm text-on-surface font-semibold block mb-1">رصيد سابق للمورد (فلوس ليه - اختياري)</label>
               <input
                 type="number"
                 min={0}
@@ -322,7 +334,7 @@ export const AddSupplierModal: React.FC = () => {
           </div>
 
           <div>
-            <label className="font-label-sm text-on-surface font-semibold block mb-1">العنوان بالتفصيل</label>
+            <label className="font-label-sm text-on-surface font-semibold block mb-1">العنوان بالتفصيل (اختياري)</label>
             <input
               type="text"
               value={address}
@@ -333,7 +345,7 @@ export const AddSupplierModal: React.FC = () => {
           </div>
 
           <div>
-            <label className="font-label-sm text-on-surface font-semibold block mb-1">ملاحظات التعامل ونوع البضاعة</label>
+            <label className="font-label-sm text-on-surface font-semibold block mb-1">ملاحظات ونوع البضاعة (اختياري)</label>
             <input
               type="text"
               value={notes}
@@ -358,14 +370,14 @@ export const AddSupplierModal: React.FC = () => {
 };
 
 export const SupplyOrderModal: React.FC = () => {
-  const { modal, closeModal, suppliers, treasuryAccounts, recordSupplyPurchase } = useERP();
+  const { modal, closeModal, suppliers, recordSupplyPurchase } = useERP();
   const initialSup = modal.type === 'supply-order' && modal.supplier ? modal.supplier : suppliers[0];
 
   const [supplierId, setSupplierId] = useState(initialSup?.id ?? '');
   const [amount, setAmount] = useState(25000);
   const [paidNow, setPaidNow] = useState(10000);
-  const [accountId, setAccountId] = useState(treasuryAccounts[0]?.id ?? 'acc-cash');
-  const [notes, setNotes] = useState('فاتورة توريد بضاعة للمخزن الرئيسي');
+  const [accountId, setAccountId] = useState('acc-cash');
+  const [notes, setNotes] = useState('فاتورة شراء بضاعة للمخزن');
 
   if (modal.type !== 'supply-order') return null;
 
@@ -381,7 +393,7 @@ export const SupplyOrderModal: React.FC = () => {
       <div className="fixed inset-0" onClick={closeModal} />
       <div className="relative w-full max-w-xl rounded-2xl bg-surface-container-lowest/95 backdrop-blur-2xl shadow-2xl border border-outline-variant/30 overflow-hidden">
         <div className="px-6 py-4 bg-surface-container-low/80 border-b border-outline-variant/20 flex items-center justify-between">
-          <h3 className="font-headline-sm text-on-surface font-bold">تسجيل فاتورة توريد ومشتريات من مورد</h3>
+          <h3 className="font-headline-sm text-on-surface font-bold">تسجيل فاتورة شراء / توريد من مورد</h3>
           <button type="button" onClick={closeModal} className="w-8 h-8 rounded-xl bg-surface-container text-outline flex items-center justify-center">
             <span className="material-symbols-outlined text-lg">close</span>
           </button>
@@ -397,14 +409,14 @@ export const SupplyOrderModal: React.FC = () => {
             >
               {suppliers.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.name} (الرصيد الحالي: {formatCurrency(s.balance)})
+                  {s.name} (فلوس ليه: {formatCurrency(s.balance)})
                 </option>
               ))}
             </select>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="font-label-sm text-on-surface font-semibold block mb-1">إجمالي فاتورة التوريد (ج.م)</label>
+              <label className="font-label-sm text-on-surface font-semibold block mb-1">إجمالي الفاتورة (ج.م)</label>
               <input
                 type="number"
                 min={1}
@@ -414,7 +426,7 @@ export const SupplyOrderModal: React.FC = () => {
               />
             </div>
             <div>
-              <label className="font-label-sm text-on-surface font-semibold block mb-1">المدفوع مقدماً الآن (ج.م)</label>
+              <label className="font-label-sm text-on-surface font-semibold block mb-1">المدفوع الآن (ج.م)</label>
               <input
                 type="number"
                 min={0}
@@ -426,26 +438,26 @@ export const SupplyOrderModal: React.FC = () => {
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
             <div>
-              <label className="font-label-sm text-on-surface font-semibold block mb-1">حساب الصرف</label>
+              <label className="font-label-sm text-on-surface font-semibold block mb-1">طريقة الدفع</label>
               <select
                 value={accountId}
                 onChange={(e) => setAccountId(e.target.value)}
                 className="w-full h-[42px] px-3 rounded-xl bg-surface-container-low text-on-surface focus:outline-none"
               >
-                {treasuryAccounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.shortName} ({formatCurrency(a.balance)})
+                {PAYMENT_CHANNELS.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label}
                   </option>
                 ))}
               </select>
             </div>
             <div className="p-3 rounded-xl bg-surface-container-low text-xs tabular-nums">
-              <span className="text-outline block">الرصيد المتبقي المضاف لحساب المورد:</span>
+              <span className="text-outline block">المبلغ المتبقي للمورد:</span>
               <span className="font-bold text-primary text-sm">{formatCurrency(Math.max(0, amount - paidNow))}</span>
             </div>
           </div>
           <div>
-            <label className="font-label-sm text-on-surface font-semibold block mb-1">بيان التوريد</label>
+            <label className="font-label-sm text-on-surface font-semibold block mb-1">تفاصيل البضاعة (اختياري)</label>
             <input
               type="text"
               value={notes}
@@ -458,7 +470,7 @@ export const SupplyOrderModal: React.FC = () => {
               إلغاء
             </button>
             <button type="submit" className="h-[42px] px-6 rounded-xl bg-primary-container text-on-primary font-label-md font-bold shadow-md">
-              اعتماد فاتورة التوريد
+              حفظ فاتورة الشراء
             </button>
           </div>
         </form>
@@ -468,7 +480,7 @@ export const SupplyOrderModal: React.FC = () => {
 };
 
 export const SupplierReturnModal: React.FC = () => {
-  const { modal, closeModal, suppliers, products, treasuryAccounts, recordSupplierReturn } = useERP();
+  const { modal, closeModal, suppliers, products, recordSupplierReturn } = useERP();
   const initialSup = modal.type === 'supplier-return' && modal.supplier ? modal.supplier : suppliers[0];
   const firstProd = products[0];
 
@@ -477,7 +489,7 @@ export const SupplierReturnModal: React.FC = () => {
   const [qty, setQty] = useState(1);
   const [unitPrice, setUnitPrice] = useState(firstProd?.costPrice ?? 0);
   const [refundType, setRefundType] = useState<'cash' | 'credit_deduction'>('credit_deduction');
-  const [accountId, setAccountId] = useState(treasuryAccounts[0]?.id ?? 'acc-cash');
+  const [accountId, setAccountId] = useState('acc-cash');
   const [notes, setNotes] = useState('');
 
   if (modal.type !== 'supplier-return') return null;
@@ -517,8 +529,8 @@ export const SupplierReturnModal: React.FC = () => {
               <span className="material-symbols-outlined text-xl">assignment_return</span>
             </div>
             <div>
-              <h3 className="font-headline-sm text-on-surface font-bold">تسجيل مرتجع مشتريات لمورد</h3>
-              <p className="font-body-sm text-outline">خصم الكمية من المخزون وتسوية الخزينة أو حساب المورد</p>
+              <h3 className="font-headline-sm text-on-surface font-bold">تسجيل مرتجع بضاعة لمورد</h3>
+              <p className="font-body-sm text-outline">خصم الكمية من المخزن وتعديل حساب المورد أو الخزينة</p>
             </div>
           </div>
           <button type="button" onClick={closeModal} className="w-8 h-8 rounded-xl bg-surface-container text-outline flex items-center justify-center">
@@ -536,7 +548,7 @@ export const SupplierReturnModal: React.FC = () => {
             >
               {suppliers.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.name} (رصيد دائن: {formatCurrency(s.balance)})
+                  {s.name} (فلوس ليه: {formatCurrency(s.balance)})
                 </option>
               ))}
             </select>
@@ -596,9 +608,9 @@ export const SupplierReturnModal: React.FC = () => {
                     : 'bg-surface-container-low border-transparent hover:bg-surface-container'
                 }`}
               >
-                <span className="font-label-md font-bold text-on-surface block">خصم من رصيد المورد الدائن</span>
+                <span className="font-label-md font-bold text-on-surface block">خصم من حساب المورد</span>
                 <span className="text-xs text-outline">
-                  يقلل المديونية الحالية ({formatCurrency(selectedSupplier?.balance ?? 0)})
+                  يقلل المبلغ المتبقي للمورد ({formatCurrency(selectedSupplier?.balance ?? 0)})
                 </span>
               </button>
               <button
@@ -610,23 +622,23 @@ export const SupplierReturnModal: React.FC = () => {
                     : 'bg-surface-container-low border-transparent hover:bg-surface-container'
                 }`}
               >
-                <span className="font-label-md font-bold text-on-surface block">استرداد نقدي بالخزينة</span>
-                <span className="text-xs text-outline">يضيف قيمة المرتجع إلى حساب الخزينة المختار</span>
+                <span className="font-label-md font-bold text-on-surface block">استلام الفلوس في الخزينة</span>
+                <span className="text-xs text-outline">يضيف قيمة المرتجع إلى الخزينة</span>
               </button>
             </div>
           </div>
 
           {refundType === 'cash' && (
             <div>
-              <label className="font-label-sm text-on-surface font-semibold block mb-1">حساب الإيداع بالخزينة</label>
+              <label className="font-label-sm text-on-surface font-semibold block mb-1">طريقة استلام المبلغ</label>
               <select
                 value={accountId}
                 onChange={(e) => setAccountId(e.target.value)}
                 className="w-full h-[42px] px-3 rounded-xl bg-surface-container-low text-on-surface focus:outline-none"
               >
-                {treasuryAccounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.shortName} ({formatCurrency(a.balance)})
+                {PAYMENT_CHANNELS.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label}
                   </option>
                 ))}
               </select>
@@ -634,12 +646,12 @@ export const SupplierReturnModal: React.FC = () => {
           )}
 
           <div>
-            <label className="font-label-sm text-on-surface font-semibold block mb-1">سبب المرتجع / ملاحظات</label>
+            <label className="font-label-sm text-on-surface font-semibold block mb-1">سبب المرتجع / ملاحظات (اختياري)</label>
             <input
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="مثال: بضاعة غير مطابقة للمواصفات أو تالف مصنع..."
+              placeholder="مثال: بضاعة غير مطابقة للمواصفات أو تالفة..."
               className="w-full h-[42px] px-3 rounded-xl bg-surface-container-low text-on-surface focus:outline-none"
             />
           </div>
@@ -658,7 +670,7 @@ export const SupplierReturnModal: React.FC = () => {
               disabled={!supplierId || !productId || qty <= 0 || unitPrice <= 0}
               className="h-[42px] px-6 rounded-xl bg-primary-container text-on-primary font-label-md font-bold shadow-md disabled:opacity-50"
             >
-              اعتماد المرتجع
+              حفظ المرتجع
             </button>
           </div>
         </form>

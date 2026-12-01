@@ -106,6 +106,7 @@ function normalizeOrderStatus(raw: unknown, hasShipping: boolean): OrderStatus {
   if (v.includes('مرتجع') || v.includes('return')) return 'مرتجع شحن';
   if (v.includes('مستلم') || v.includes('delivered')) return 'مستلم';
   if (v.includes('قيد الشحن') || v.includes('shipping') || v.includes('out_for_delivery')) return 'قيد الشحن';
+  if (v.includes('انتظار') || v.includes('waiting')) return 'قيد الانتظار';
   if (v.includes('تجهيز') || v.includes('preparing') || v.includes('pending')) return 'قيد التجهيز';
   if (v.includes('آجل') || v.includes('deferred') || v.includes('cod')) return 'آجل';
   if (v.includes('ملغي') || v.includes('cancel')) return 'ملغي';
@@ -116,9 +117,10 @@ function normalizeOrderStatus(raw: unknown, hasShipping: boolean): OrderStatus {
 function normalizeShippingCompany(raw: unknown): ShippingCompany {
   const v = String(raw ?? '').trim().toLowerCase();
   if (!v || v.includes('بدون') || v === 'none') return 'بدون شحن';
-  if (v.includes('بوسطة') || v.includes('bosta')) return 'بوسطة';
-  if (v.includes('مندوب') || v.includes('courier') || v.includes('driver')) return 'مندوب خاص';
-  if (v.includes('أوتو') || v.includes('oto')) return 'أوتو';
+  if (v.includes('أرجنت') || v.includes('ارجنت') || v.includes('urgent')) return 'أرجنت';
+  if (v.includes('ربع')) return 'عربية ربع نقل';
+  if (v.includes('نص')) return 'عربية نص نقل';
+  if (v.includes('جامبو') || v.includes('jumbo')) return 'عربية جامبو';
   return 'أخرى';
 }
 
@@ -214,7 +216,6 @@ export function parseAndNormalizeBackup(
     email: str(c.email, 'client@mail.com'),
     type: c.type === 'VIP' || c.type === 'آجل' ? c.type : 'نقدي',
     balance: Math.max(0, num(c.balance ?? c.debt, 0)),
-    creditLimit: Math.max(0, num(c.creditLimit, 25000)),
     totalPurchases: Math.max(0, num(c.totalPurchases ?? c.totalOrdersValue, 0)),
     lastOrderDate: str(c.lastOrderDate, getTodayIsoDate()),
     governorate: typeof c.governorate === 'string' && c.governorate.trim() ? c.governorate.trim() : undefined,
@@ -239,7 +240,6 @@ export function parseAndNormalizeBackup(
     email: str(s.email, 'supply@company.eg'),
     totalSupplied: Math.max(0, num(s.totalSupplied, 0)),
     balance: Math.max(0, num(s.balance ?? s.openingBalance, 0)),
-    creditLimit: Math.max(0, num(s.creditLimit, 100000)),
     paymentTerms: str(s.paymentTerms, 'آجل 30 يوم'),
     lastSupplyDate: str(s.lastSupplyDate, getTodayIsoDate()),
     status: s.status === 'مراجعة' ? 'مراجعة' : 'نشط',
@@ -271,18 +271,30 @@ export function parseAndNormalizeBackup(
     isPosFeatured: Boolean(p.isPosFeatured),
   }));
 
+  const productMap = new Map(products.map((p) => [p.id, p]));
+  const productSkuMap = new Map(products.map((p) => [p.sku.toLowerCase(), p]));
+
   // Normalize Orders (mapping legacy items/cart & customerInfo safely without crashing)
   const rawOrders = asArray(root.orders ?? root.invoices ?? root.sales);
   const orders: Order[] = rawOrders.map((o, idx) => {
     const rawItems = asArray(o.items ?? o.cart ?? o.products ?? o.lines);
-    const items: OrderItem[] = rawItems.map((it, j) => ({
-      productId: str(it.productId ?? it.id, `prd-item-${j}`),
-      sku: str(it.sku ?? it.code, `SKU-${j + 1}`),
-      name: str(it.name ?? it.productName ?? it.title, 'صنف'),
-      unitPrice: Math.max(0, num(it.unitPrice ?? it.price, 0)),
-      qty: Math.max(1, num(it.qty ?? it.quantity, 1)),
-      image: typeof it.image === 'string' ? it.image : undefined,
-    }));
+    const items: OrderItem[] = rawItems.map((it, j) => {
+      const prodId = str(it.productId ?? it.id, `prd-item-${j}`);
+      const sku = str(it.sku ?? it.code, `SKU-${j + 1}`);
+      const matchedProd = productMap.get(prodId) ?? productSkuMap.get(sku.toLowerCase());
+      return {
+        productId: prodId,
+        sku,
+        name: str(it.name ?? it.productName ?? it.title, 'صنف'),
+        unitPrice: Math.max(0, num(it.unitPrice ?? it.price, 0)),
+        costPrice: Math.max(
+          0,
+          num(it.costPrice ?? it.buyPrice ?? it.cost, matchedProd?.costPrice ?? 0)
+        ),
+        qty: Math.max(1, num(it.qty ?? it.quantity, 1)),
+        image: typeof it.image === 'string' ? it.image : undefined,
+      };
+    });
 
     const subtotal =
       o.subtotal !== undefined
@@ -338,7 +350,10 @@ export function parseAndNormalizeBackup(
     const paidAmount =
       o.paidAmount !== undefined
         ? Math.min(computedTotal, Math.max(0, num(o.paidAmount)))
-        : paymentMethod === 'آجل' || status === 'آجل' || status === 'قيد الشحن'
+        : paymentMethod === 'آجل' ||
+          status === 'آجل' ||
+          status === 'قيد الشحن' ||
+          status === 'قيد الانتظار'
         ? Math.min(computedTotal, depositAmount)
         : computedTotal;
 
@@ -381,7 +396,7 @@ export function parseAndNormalizeBackup(
     date: str(e.date, getTodayIsoDate()),
     paymentSourceId: mapLegacyAccountId(e.paymentSourceId),
     paymentSourceLabel: str(e.paymentSourceLabel, 'كاش / الدرج النقدي'),
-    beneficiary: str(e.beneficiary, 'جهة مستفيدة'),
+    beneficiary: str(e.beneficiary, ''),
     beneficiaryPhone: typeof e.beneficiaryPhone === 'string' ? e.beneficiaryPhone : undefined,
     isRecurring: Boolean(e.isRecurring),
     recurringDay: e.recurringDay !== undefined ? String(e.recurringDay) : undefined,

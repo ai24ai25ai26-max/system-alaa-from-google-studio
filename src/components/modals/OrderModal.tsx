@@ -9,15 +9,22 @@ import {
   ShippingPayer,
 } from '../../types/erp';
 import { formatCurrency, getOrderPaidAmount, getOrderRemainingDebt } from '../../utils/format';
-import { EGYPTIAN_GOVERNORATES, isValidEgyptPhone, normalizeEgyptPhone } from '../../utils/egypt';
+import {
+  EGYPTIAN_GOVERNORATES,
+  buildWhatsAppHref,
+  isValidPhone,
+  normalizeEgyptPhone,
+} from '../../utils/egypt';
+import { PhoneField } from '../common/PhoneField';
 
 export const OrderModal: React.FC = () => {
-  const { modal, closeModal, customers, products, createOrder } = useERP();
+  const { modal, closeModal, customers, products, createOrder, showToast } = useERP();
 
   const [customerMode, setCustomerMode] = useState<'registered' | 'manual'>('registered');
   const [customerId, setCustomerId] = useState<string>(customers[0]?.id ?? 'walkin');
   const [manualName, setManualName] = useState<string>('');
   const [manualPhone, setManualPhone] = useState<string>('');
+  const [isInternational, setIsInternational] = useState<boolean>(false);
   const [manualGovernorate, setManualGovernorate] = useState<string>('القاهرة');
   const [manualAddress, setManualAddress] = useState<string>('');
   const [saveAsNewCustomer, setSaveAsNewCustomer] = useState<boolean>(true);
@@ -37,7 +44,16 @@ export const OrderModal: React.FC = () => {
   const [items, setItems] = useState<OrderItem[]>(() => {
     const first = products[0];
     return first
-      ? [{ productId: first.id, sku: first.sku, name: first.name, unitPrice: first.sellPrice, qty: 1 }]
+      ? [
+          {
+            productId: first.id,
+            sku: first.sku,
+            name: first.name,
+            unitPrice: first.sellPrice,
+            costPrice: first.costPrice,
+            qty: 1,
+          },
+        ]
       : [];
   });
 
@@ -50,12 +66,13 @@ export const OrderModal: React.FC = () => {
   const total = Math.max(0, subtotal - discount + shippingAddedToCustomer + extraAddedToCustomer);
   const appliedDeposit = Math.min(total, Math.max(0, depositAmount));
   const isDeferredOrShipping =
-    paymentMethod === 'آجل' || status === 'آجل' || status === 'قيد الشحن';
+    paymentMethod === 'آجل' ||
+    status === 'آجل' ||
+    status === 'قيد الشحن' ||
+    status === 'قيد الانتظار' ||
+    status === 'قيد التجهيز';
   const paidNowDisplay = isDeferredOrShipping ? appliedDeposit : total;
   const remainingCod = Math.max(0, total - paidNowDisplay);
-
-  const normalizedPhone = normalizeEgyptPhone(manualPhone);
-  const phoneInvalid = manualPhone.trim().length > 0 && !isValidEgyptPhone(manualPhone);
 
   const handleShippingCompanyChange = (val: ShippingCompany) => {
     setShippingCompany(val);
@@ -80,7 +97,14 @@ export const OrderModal: React.FC = () => {
       }
       return [
         ...prev,
-        { productId: prod.id, sku: prod.sku, name: prod.name, unitPrice: prod.sellPrice, qty: 1 },
+        {
+          productId: prod.id,
+          sku: prod.sku,
+          name: prod.name,
+          unitPrice: prod.sellPrice,
+          costPrice: prod.costPrice,
+          qty: 1,
+        },
       ];
     });
   };
@@ -88,14 +112,31 @@ export const OrderModal: React.FC = () => {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (items.length === 0) return;
-    if (customerMode === 'manual' && !manualName.trim()) return;
+    if (customerMode === 'manual') {
+      if (!manualName.trim()) {
+        showToast('بيانات ناقصة', 'اكتب اسم العميل أولاً', 'warning');
+        return;
+      }
+      if (!manualPhone.trim() || !isValidPhone(manualPhone, isInternational)) {
+        showToast(
+          'رقم الهاتف غير صحيح',
+          isInternational ? 'أدخل رقم هاتف صحيح' : 'الرقم المصري يجب أن يتكون من 11 رقماً',
+          'warning'
+        );
+        return;
+      }
+    }
 
     const selectedCust = customers.find((c) => c.id === customerId);
+    const formattedPhone = isInternational
+      ? manualPhone.trim()
+      : normalizeEgyptPhone(manualPhone) || manualPhone.trim();
+
     const customerInfo =
       customerMode === 'manual'
         ? {
             name: manualName.trim(),
-            phone: normalizedPhone || manualPhone.trim() || '—',
+            phone: formattedPhone || '—',
             governorate: manualGovernorate,
             address: manualAddress.trim() || manualGovernorate,
           }
@@ -107,7 +148,7 @@ export const OrderModal: React.FC = () => {
             address: selectedCust.address,
           }
         : {
-            name: 'عميل نقدي عام (Walk-in)',
+            name: 'عميل نقدي عام',
             phone: '—',
           };
 
@@ -144,7 +185,7 @@ export const OrderModal: React.FC = () => {
             <div>
               <h2 className="font-headline-sm text-on-surface font-bold">إنشاء طلب وفاتورة مبيعات جديدة</h2>
               <p className="font-body-sm text-outline">
-                إدخال بيانات العميل مباشرة أو اختيار عميل مسجل — خصم المخزون وترحيل الشحن والتغليف تلقائياً
+                اختيار عميل مسجل أو إدخال بيانات عميل جديد مع حساب المخزون والشحن تلقائياً
               </p>
             </div>
           </div>
@@ -163,7 +204,7 @@ export const OrderModal: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <span className="material-symbols-outlined text-primary text-xl">person_pin</span>
-                <span className="font-label-lg text-on-surface font-bold">بيانات العميل والتوصيل</span>
+                <span className="font-label-lg text-on-surface font-bold">بيانات العميل والدفع</span>
               </div>
               <div className="p-1 rounded-xl bg-surface-container flex items-center gap-1">
                 <button
@@ -200,7 +241,7 @@ export const OrderModal: React.FC = () => {
                     onChange={(e) => setCustomerId(e.target.value)}
                     className="h-[42px] px-3 rounded-xl bg-surface-container-lowest text-on-surface font-body-md focus:outline-none focus:ring-2 focus:ring-primary-container/40"
                   >
-                    <option value="walkin">عميل نقدي عام (Walk-in)</option>
+                    <option value="walkin">عميل نقدي عام (بدون بيانات)</option>
                     {customers.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name} ({c.type}) — {c.phone}
@@ -220,16 +261,16 @@ export const OrderModal: React.FC = () => {
                     }}
                     className="h-[42px] px-3 rounded-xl bg-surface-container-lowest text-on-surface font-body-md focus:outline-none focus:ring-2 focus:ring-primary-container/40"
                   >
-                    <option value="كاش">كاش / الدرج النقدي</option>
-                    <option value="إنستاباي">إنستاباي / InstaPay</option>
-                    <option value="فودافون كاش">محافظ إلكترونية / فودافون كاش</option>
-                    <option value="تحويل بنكي">حساب بنكي / تحويل فوري</option>
-                    <option value="آجل">مبيعات آجلة / تحصيل عند التسليم</option>
+                    <option value="كاش">كاش (نقدي)</option>
+                    <option value="إنستاباي">إنستاباي (InstaPay)</option>
+                    <option value="فودافون كاش">فودافون كاش / محفظة</option>
+                    <option value="تحويل بنكي">تحويل بنكي</option>
+                    <option value="آجل">آجل (الدفع لاحقاً)</option>
                   </select>
                 </div>
 
                 <div className="flex flex-col gap-1">
-                  <label className="font-label-sm text-on-surface font-semibold">حالة الطلب والشحن</label>
+                  <label className="font-label-sm text-on-surface font-semibold">حالة الطلب</label>
                   <select
                     value={status}
                     onChange={(e) => setStatus(e.target.value as OrderStatus)}
@@ -237,6 +278,7 @@ export const OrderModal: React.FC = () => {
                   >
                     <option value="مكتمل">مكتمل</option>
                     <option value="قيد التجهيز">قيد التجهيز</option>
+                    <option value="قيد الانتظار">قيد الانتظار</option>
                     <option value="قيد الشحن">قيد الشحن</option>
                     <option value="مستلم">مستلم</option>
                     <option value="مرتجع شحن">مرتجع شحن</option>
@@ -246,7 +288,7 @@ export const OrderModal: React.FC = () => {
               </div>
             ) : (
               <div className="space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-start">
                   <div className="flex flex-col gap-1">
                     <label className="font-label-sm text-on-surface font-semibold">اسم العميل *</label>
                     <input
@@ -254,30 +296,19 @@ export const OrderModal: React.FC = () => {
                       required
                       value={manualName}
                       onChange={(e) => setManualName(e.target.value)}
-                      placeholder="الاسم ثلاثي..."
+                      placeholder="اكتب اسم العميل..."
                       className="h-[42px] px-3 rounded-xl bg-surface-container-lowest text-on-surface font-body-sm focus:outline-none focus:ring-2 focus:ring-primary-container/40"
                     />
                   </div>
-                  <div className="flex flex-col gap-1">
-                    <label className="font-label-sm text-on-surface font-semibold">
-                      رقم الهاتف (11 رقم مصري) *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={manualPhone}
-                      onChange={(e) => setManualPhone(e.target.value)}
-                      placeholder="010xxxxxxxx"
-                      className={`h-[42px] px-3 rounded-xl bg-surface-container-lowest text-on-surface font-mono text-sm focus:outline-none ${
-                        phoneInvalid ? 'ring-2 ring-amber-500/70' : 'focus:ring-2 focus:ring-primary-container/40'
-                      }`}
-                    />
-                    {phoneInvalid && (
-                      <span className="text-[11px] text-amber-700 dark:text-amber-300">
-                        يُفضل إدخال رقم موبايل مصري من 11 رقم يبدأ بـ 010/011/012/015
-                      </span>
-                    )}
-                  </div>
+                  <PhoneField
+                    label="رقم الهاتف"
+                    required
+                    value={manualPhone}
+                    onChange={setManualPhone}
+                    isInternational={isInternational}
+                    onToggleInternational={setIsInternational}
+                    inputClassName="h-[42px] px-3 rounded-xl bg-surface-container-lowest text-on-surface font-mono text-sm focus:outline-none"
+                  />
                   <div className="flex flex-col gap-1">
                     <label className="font-label-sm text-on-surface font-semibold">المحافظة</label>
                     <select
@@ -293,12 +324,12 @@ export const OrderModal: React.FC = () => {
                     </select>
                   </div>
                   <div className="flex flex-col gap-1">
-                    <label className="font-label-sm text-on-surface font-semibold">العنوان بالتفصيل</label>
+                    <label className="font-label-sm text-on-surface font-semibold">العنوان بالتفصيل (اختياري)</label>
                     <input
                       type="text"
                       value={manualAddress}
                       onChange={(e) => setManualAddress(e.target.value)}
-                      placeholder="الحي / الشارع / علامة مميزة"
+                      placeholder="المنطقة / الشارع"
                       className="h-[42px] px-3 rounded-xl bg-surface-container-lowest text-on-surface font-body-sm focus:outline-none"
                     />
                   </div>
@@ -316,15 +347,15 @@ export const OrderModal: React.FC = () => {
                       }}
                       className="h-[42px] px-3 rounded-xl bg-surface-container-lowest text-on-surface font-body-sm focus:outline-none"
                     >
-                      <option value="كاش">كاش / الدرج النقدي</option>
-                      <option value="إنستاباي">إنستاباي / InstaPay</option>
-                      <option value="فودافون كاش">محافظ إلكترونية / فودافون كاش</option>
-                      <option value="تحويل بنكي">حساب بنكي / تحويل فوري</option>
-                      <option value="آجل">مبيعات آجلة / تحصيل عند التسليم</option>
+                      <option value="كاش">كاش (نقدي)</option>
+                      <option value="إنستاباي">إنستاباي (InstaPay)</option>
+                      <option value="فودافون كاش">فودافون كاش / محفظة</option>
+                      <option value="تحويل بنكي">تحويل بنكي</option>
+                      <option value="آجل">آجل (الدفع لاحقاً)</option>
                     </select>
                   </div>
                   <div className="flex flex-col gap-1">
-                    <label className="font-label-sm text-on-surface font-semibold">حالة الطلب والشحن</label>
+                    <label className="font-label-sm text-on-surface font-semibold">حالة الطلب</label>
                     <select
                       value={status}
                       onChange={(e) => setStatus(e.target.value as OrderStatus)}
@@ -332,6 +363,7 @@ export const OrderModal: React.FC = () => {
                     >
                       <option value="مكتمل">مكتمل</option>
                       <option value="قيد التجهيز">قيد التجهيز</option>
+                      <option value="قيد الانتظار">قيد الانتظار</option>
                       <option value="قيد الشحن">قيد الشحن</option>
                       <option value="مستلم">مستلم</option>
                       <option value="مرتجع شحن">مرتجع شحن</option>
@@ -440,7 +472,7 @@ export const OrderModal: React.FC = () => {
               <div className="flex items-center gap-2">
                 <span className="material-symbols-outlined text-tertiary text-xl">local_shipping</span>
                 <span className="font-label-lg text-on-surface font-bold">
-                  الشحن والمصاريف الإضافية والعربون
+                  الشحن والنقل والعربون (اختياري)
                 </span>
               </div>
               {shippingCompany !== 'بدون شحن' && (
@@ -452,34 +484,35 @@ export const OrderModal: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div className="flex flex-col gap-1">
-                <label className="font-label-sm text-outline">شركة الشحن / المندوب</label>
+                <label className="font-label-sm text-outline">طريقة / شركة الشحن</label>
                 <select
                   value={shippingCompany}
                   onChange={(e) => handleShippingCompanyChange(e.target.value as ShippingCompany)}
                   className="h-10 px-3 rounded-xl bg-surface-container-lowest text-on-surface font-body-sm focus:outline-none"
                 >
                   <option value="بدون شحن">بدون شحن (استلام مباشر)</option>
-                  <option value="بوسطة">بوسطة (Bosta)</option>
-                  <option value="مندوب خاص">مندوب خاص</option>
-                  <option value="أوتو">أوتو (OTO)</option>
-                  <option value="أخرى">شركة شحن أخرى</option>
+                  <option value="أرجنت">أرجنت (Urgent)</option>
+                  <option value="عربية ربع نقل">عربية ربع نقل</option>
+                  <option value="عربية نص نقل">عربية نص نقل</option>
+                  <option value="عربية جامبو">عربية جامبو</option>
+                  <option value="أخرى">وسيلة شحن أخرى</option>
                 </select>
               </div>
 
               <div className="flex flex-col gap-1">
-                <label className="font-label-sm text-outline">رقم البوليصة</label>
+                <label className="font-label-sm text-outline">رقم الشحنة / المتابعة (اختياري)</label>
                 <input
                   type="text"
                   disabled={shippingCompany === 'بدون شحن'}
                   value={trackingNumber}
                   onChange={(e) => setTrackingNumber(e.target.value)}
-                  placeholder="مثال: BST-90412"
+                  placeholder="مثال: URG-90412"
                   className="h-10 px-3 rounded-xl bg-surface-container-lowest text-on-surface font-mono text-xs focus:outline-none disabled:opacity-50"
                 />
               </div>
 
               <div className="flex flex-col gap-1">
-                <label className="font-label-sm text-outline">تكلفة الشحن (ج.م)</label>
+                <label className="font-label-sm text-outline">تكلفة الشحن / النقل (ج.م)</label>
                 <input
                   type="number"
                   min={0}
@@ -507,7 +540,7 @@ export const OrderModal: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
               <div className="flex flex-col gap-1">
-                <label className="font-label-sm text-outline">مصاريف إضافية / تغليف (ج.م)</label>
+                <label className="font-label-sm text-outline">مصاريف تغليف أو تحميل (ج.م)</label>
                 <input
                   type="number"
                   min={0}
@@ -526,7 +559,7 @@ export const OrderModal: React.FC = () => {
                   className="h-10 px-3 rounded-xl bg-surface-container-lowest text-on-surface font-body-sm focus:outline-none"
                 >
                   <option value="customer">العميل (تُضاف للفاتورة)</option>
-                  <option value="merchant">التاجر (تغليف مجاني)</option>
+                  <option value="merchant">التاجر (على حسابنا)</option>
                 </select>
               </div>
 
@@ -537,7 +570,7 @@ export const OrderModal: React.FC = () => {
                   min={0}
                   value={depositAmount || ''}
                   onChange={(e) => setDepositAmount(Math.max(0, Number(e.target.value) || 0))}
-                  placeholder="لتأكيد جدية الشحن..."
+                  placeholder="لو دفع جزء مقدم..."
                   className="h-10 px-3 rounded-xl bg-surface-container-lowest text-on-surface font-mono font-bold tabular-nums focus:outline-none"
                 />
               </div>
@@ -556,12 +589,12 @@ export const OrderModal: React.FC = () => {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="font-label-sm text-outline">ملاحظات التوصيل أو السداد</label>
+              <label className="font-label-sm text-outline">ملاحظات الطلب أو التوصيل (اختياري)</label>
               <input
                 type="text"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="تعليمات المندوب أو تفاصيل التغليف..."
+                placeholder="مثال: ميعاد التسليم أو أي تفاصيل أخرى..."
                 className="h-10 px-3 rounded-xl bg-surface-container-lowest text-on-surface font-body-sm focus:outline-none"
               />
             </div>
@@ -583,7 +616,7 @@ export const OrderModal: React.FC = () => {
             </div>
             <div>
               <span className="text-outline block text-xs">
-                التغليف والإضافات ({extraExpensesPayer === 'customer' ? 'عميل' : 'تاجر'})
+                تغليف / تحميل ({extraExpensesPayer === 'customer' ? 'عميل' : 'تاجر'})
               </span>
               <span className="font-bold text-tertiary">
                 {extraAddedToCustomer > 0 ? `+${formatCurrency(extraAddedToCustomer)}` : '0 ج.م'}
@@ -594,16 +627,16 @@ export const OrderModal: React.FC = () => {
               <span className="font-bold text-emerald-600">-{formatCurrency(discount)}</span>
             </div>
             <div>
-              <span className="text-outline block text-xs">المقدم / العربون المدفوع</span>
+              <span className="text-outline block text-xs">المدفوع الآن / العربون</span>
               <span className="font-bold text-emerald-600">{formatCurrency(paidNowDisplay)}</span>
             </div>
             <div className="p-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant/20 text-left">
-              <span className="font-label-sm text-outline block">المبلغ الإجمالي</span>
+              <span className="font-label-sm text-outline block">الإجمالي</span>
               <span className="font-headline-sm text-primary font-extrabold block">
                 {formatCurrency(total)}
               </span>
               <span className="text-[11px] font-bold text-amber-700 dark:text-amber-300 block">
-                COD للتحصيل: {formatCurrency(remainingCod)}
+                المتبقي للتحصيل: {formatCurrency(remainingCod)}
               </span>
             </div>
           </div>
@@ -621,7 +654,7 @@ export const OrderModal: React.FC = () => {
               disabled={items.length === 0}
               className="h-[42px] px-6 rounded-xl bg-gradient-to-l from-primary-container to-secondary-container text-on-primary font-label-lg font-bold shadow-lg hover:brightness-105 disabled:opacity-50"
             >
-              تأكيد وإصدار الفاتورة
+              حفظ وإصدار الطلب
             </button>
           </div>
         </form>
@@ -631,10 +664,10 @@ export const OrderModal: React.FC = () => {
 };
 
 export const OrderDetailModal: React.FC = () => {
-  const { modal, closeModal, updateOrderStatus } = useERP();
+  const { modal, orders, closeModal, updateOrderStatus } = useERP();
   if (modal.type !== 'order-detail') return null;
 
-  const order: Order = modal.order;
+  const order: Order = orders.find((o) => o.id === modal.order.id) ?? modal.order;
   const hasShipping = Boolean(order.shippingCompany && order.shippingCompany !== 'بدون شحن');
   const shippingCost = order.shippingCost ?? 0;
   const extraExpenses = order.extraExpenses ?? 0;
@@ -644,6 +677,10 @@ export const OrderDetailModal: React.FC = () => {
   const displayPhone = order.customerInfo?.phone || order.customerPhone;
   const displayGov = order.customerInfo?.governorate;
   const displayAddr = order.customerInfo?.address;
+  const waHref = buildWhatsAppHref(
+    displayPhone,
+    `أهلاً بك يا ${displayName}، بخصوص طلبك رقم ${order.orderNumber} بإجمالي ${formatCurrency(order.total)}`
+  );
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-inverse-surface/45 backdrop-blur-xl overflow-y-auto">
@@ -675,7 +712,21 @@ export const OrderDetailModal: React.FC = () => {
             <div>
               <span className="font-label-sm text-outline block">العميل وجهة التوصيل</span>
               <span className="font-label-lg text-on-surface font-bold">{displayName}</span>
-              <span className="font-mono text-xs text-outline block mt-0.5">{displayPhone}</span>
+              <div className="flex items-center gap-2 mt-0.5">
+                <span className="font-mono text-xs text-outline">{displayPhone}</span>
+                {waHref && (
+                  <a
+                    href={waHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500 hover:text-white text-emerald-700 dark:text-emerald-300 text-[11px] font-bold transition-colors no-print"
+                    title="فتح محادثة واتساب مباشرة"
+                  >
+                    <span className="material-symbols-outlined text-sm">chat</span>
+                    <span>واتساب</span>
+                  </a>
+                )}
+              </div>
               {(displayGov || displayAddr) && (
                 <span className="font-body-sm text-on-surface-variant block mt-1">
                   {[displayGov, displayAddr].filter(Boolean).join(' — ')}
@@ -695,6 +746,7 @@ export const OrderDetailModal: React.FC = () => {
               >
                 <option value="مكتمل">مكتمل</option>
                 <option value="قيد التجهيز">قيد التجهيز</option>
+                <option value="قيد الانتظار">قيد الانتظار</option>
                 <option value="قيد الشحن">قيد الشحن</option>
                 <option value="مستلم">مستلم</option>
                 <option value="مرتجع شحن">مرتجع شحن</option>
@@ -707,11 +759,11 @@ export const OrderDetailModal: React.FC = () => {
           {hasShipping && (
             <div className="p-4 rounded-xl bg-tertiary-fixed/25 border border-tertiary/20 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs tabular-nums">
               <div>
-                <span className="text-outline block">شركة الشحن</span>
+                <span className="text-outline block">طريقة الشحن</span>
                 <span className="font-bold text-on-surface">{order.shippingCompany}</span>
               </div>
               <div>
-                <span className="text-outline block">رقم البوليصة</span>
+                <span className="text-outline block">رقم المتابعة</span>
                 <span className="font-mono font-bold text-tertiary">{order.trackingNumber || '—'}</span>
               </div>
               <div>
@@ -794,7 +846,7 @@ export const OrderDetailModal: React.FC = () => {
                   <span>-{formatCurrency(paidAmount)}</span>
                 </div>
                 <div className="flex justify-between font-bold text-amber-700 dark:text-amber-300">
-                  <span>المتبقي للتحصيل عند الاستلام (COD):</span>
+                  <span>المتبقي للتحصيل:</span>
                   <span>{formatCurrency(remaining)}</span>
                 </div>
               </>

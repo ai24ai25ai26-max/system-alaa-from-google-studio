@@ -176,6 +176,7 @@ interface ERPContextValue extends ERPState {
   toggleRecurringRule: (ruleId: string) => void;
   runDueRecurringExpenses: (forceNextMonth?: boolean) => number;
   transferFunds: (input: TransferFundsInput) => void;
+  adjustTreasuryBalance: (newBalance: number, reason?: string) => void;
   addUser: (user: Omit<UserAccount, 'id' | 'lastActive'>) => void;
   updateUser: (user: UserAccount) => void;
   toggleUserStatus: (userId: string) => void;
@@ -409,7 +410,15 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const createOrder = useCallback(
     (input: CreateOrderInput): Order => {
-      const subtotal = input.items.reduce((sum, it) => sum + it.unitPrice * it.qty, 0);
+      const itemsWithCost: OrderItem[] = input.items.map((it) => {
+        const prod = state.products.find((p) => p.id === it.productId);
+        return {
+          ...it,
+          costPrice: prod ? prod.costPrice : (it.costPrice ?? 0),
+        };
+      });
+
+      const subtotal = itemsWithCost.reduce((sum, it) => sum + it.unitPrice * it.qty, 0);
       const shippingCost = input.shippingCost ?? 0;
       const shippingPayer = input.shippingPayer ?? 'customer';
       const shippingAddedToCustomer = shippingPayer === 'customer' ? shippingCost : 0;
@@ -450,7 +459,13 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ? 'آجل'
           : 'مكتمل');
 
-      const collectedNow = input.paymentMethod === 'آجل' || resolvedStatus === 'قيد الشحن' ? deposit : total;
+      const isPendingOrder =
+        input.paymentMethod === 'آجل' ||
+        resolvedStatus === 'قيد الشحن' ||
+        resolvedStatus === 'قيد الانتظار' ||
+        resolvedStatus === 'قيد التجهيز' ||
+        resolvedStatus === 'آجل';
+      const collectedNow = isPendingOrder ? deposit : total;
       const addedBalance = Math.max(0, total - collectedNow);
 
       let finalCustomerId = input.customerId;
@@ -465,7 +480,6 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           email: 'client@mail.com',
           type: input.paymentMethod === 'آجل' ? 'آجل' : 'نقدي',
           balance: addedBalance,
-          creditLimit: 25000,
           totalPurchases: total,
           lastOrderDate: today,
           governorate: resolvedInfo.governorate,
@@ -482,7 +496,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         customerName: resolvedInfo.name,
         customerPhone: resolvedInfo.phone,
         customerInfo: resolvedInfo,
-        items: input.items,
+        items: itemsWithCost,
         subtotal,
         discount: input.discount,
         total,
@@ -502,7 +516,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       setState((prev) => {
         const updatedProducts = prev.products.map((p) => {
-          const ordered = input.items.find((it) => it.productId === p.id);
+          const ordered = itemsWithCost.find((it) => it.productId === p.id);
           if (!ordered) return p;
           return { ...p, stock: Math.max(0, p.stock - ordered.qty) };
         });
@@ -522,7 +536,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         let updatedAccounts = prev.treasuryAccounts;
         let updatedTransactions = prev.transactions;
 
-        if (collectedNow > 0 && newOrder.status !== 'ملغي') {
+        if (collectedNow > 0 && newOrder.status !== 'ملغي' && newOrder.status !== 'مرتجع شحن') {
           const targetAccId = mapPaymentToAccountId(
             input.paymentMethod === 'آجل' ? 'إنستاباي' : input.paymentMethod
           );
@@ -541,16 +555,14 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             date: today,
             time,
             type: 'in',
-            category:
-              input.paymentMethod === 'آجل' || resolvedStatus === 'قيد الشحن'
-                ? 'عربون شحن / طلب'
-                : input.source === 'POS'
-                ? 'مبيعات POS'
-                : 'مبيعات فواتير',
-            description:
-              input.paymentMethod === 'آجل' || resolvedStatus === 'قيد الشحن'
-                ? `تحصيل عربون طلب ${orderNum}`
-                : `تحصيل فاتورة ${orderNum} (${input.paymentMethod})`,
+            category: isPendingOrder
+              ? 'عربون شحن / طلب'
+              : input.source === 'POS'
+              ? 'مبيعات POS'
+              : 'مبيعات فواتير',
+            description: isPendingOrder
+              ? `تحصيل عربون طلب ${orderNum} (${resolvedStatus})`
+              : `تحصيل فاتورة ${orderNum} (${input.paymentMethod})`,
             partyName: resolvedInfo.name,
             accountId: targetAccId,
             accountName: accName,
@@ -596,18 +608,162 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
       return newOrder;
     },
-    [state.customers, showToast]
+    [state.customers, state.products, showToast]
   );
 
   const updateOrderStatus = useCallback(
     (orderId: string, status: OrderStatus) => {
-      setState((prev) => ({
-        ...prev,
-        orders: prev.orders.map((o) => (o.id === orderId ? { ...o, status } : o)),
-      }));
-      showToast('تم تحديث حالة الطلب والشحن', `الحالة الجديدة: ${status}`, 'info');
+      const targetOrder = state.orders.find((o) => o.id === orderId);
+      if (!targetOrder || targetOrder.status === status) return;
+
+      const today = getTodayIsoDate();
+      const time = getCurrentTimeAr();
+      const wasCancelledOrReturned =
+        targetOrder.status === 'ملغي' || targetOrder.status === 'مرتجع شحن';
+      const isNowCancelledOrReturned = status === 'ملغي' || status === 'مرتجع شحن';
+      const currentPaid = getOrderPaidAmount(targetOrder);
+      const remainingUnpaid = Math.max(0, targetOrder.total - currentPaid);
+
+      setState((prev) => {
+        const ord = prev.orders.find((o) => o.id === orderId);
+        if (!ord || ord.status === status) return prev;
+
+        let updatedProducts = prev.products;
+        let updatedCustomers = prev.customers;
+        let updatedAccounts = prev.treasuryAccounts;
+        let updatedTransactions = prev.transactions;
+        let updatedLedger = prev.ledgerEntries;
+        let nextPaidAmount = ord.paidAmount;
+
+        // Transition to 'مكتمل' (Fulfilled / Delivered): collect any remaining balance into Treasury
+        if (status === 'مكتمل') {
+          if (wasCancelledOrReturned) {
+            // Re-deduct stock if an order is restored from cancelled/returned to completed
+            updatedProducts = prev.products.map((p) => {
+              const ordered = ord.items.find((it) => it.productId === p.id);
+              return ordered ? { ...p, stock: Math.max(0, p.stock - ordered.qty) } : p;
+            });
+          }
+
+          if (remainingUnpaid > 0) {
+            const targetAccId = mapPaymentToAccountId(
+              ord.paymentMethod === 'آجل' ? 'كاش' : ord.paymentMethod
+            );
+            let newAccBalance = 0;
+            let accName = 'كاش / الدرج النقدي';
+            updatedAccounts = prev.treasuryAccounts.map((acc) => {
+              if (acc.id !== targetAccId) return acc;
+              newAccBalance = acc.balance + remainingUnpaid;
+              accName = acc.shortName;
+              return { ...acc, balance: newAccBalance };
+            });
+
+            const voucher = `RCV-${Math.floor(202500 + Math.random() * 999)}`;
+            const newTx: TreasuryTransaction = {
+              id: `tr-${Date.now()}`,
+              voucherNumber: `#${voucher}`,
+              date: today,
+              time,
+              type: 'in',
+              category: 'تحصيل متبقي فاتورة',
+              description: `تحصيل متبقي فاتورة ${ord.orderNumber} عند إتمام التسليم`,
+              partyName: ord.customerName,
+              accountId: targetAccId,
+              accountName: accName,
+              amount: remainingUnpaid,
+              balanceAfter: newAccBalance,
+              reference: ord.trackingNumber || ord.orderNumber,
+            };
+            updatedTransactions = [newTx, ...prev.transactions];
+
+            updatedCustomers = prev.customers.map((c) =>
+              c.id === ord.customerId
+                ? { ...c, balance: Math.max(0, c.balance - remainingUnpaid) }
+                : c
+            );
+
+            if (prev.customers.some((c) => c.id === ord.customerId)) {
+              updatedLedger = [
+                ...prev.ledgerEntries,
+                {
+                  id: `led-${Date.now()}`,
+                  partyId: ord.customerId,
+                  partyType: 'customer',
+                  date: today,
+                  voucher,
+                  type: 'payment',
+                  description: `تحصيل متبقي فاتورة ${ord.orderNumber} (${accName})`,
+                  debit: 0,
+                  credit: remainingUnpaid,
+                },
+              ];
+            }
+          }
+          nextPaidAmount = ord.total;
+        } else if (isNowCancelledOrReturned && !wasCancelledOrReturned) {
+          // Transition to Cancelled or Shipping Return: restore stock & reverse unpaid receivable (retained deposit stays)
+          updatedProducts = prev.products.map((p) => {
+            const ordered = ord.items.find((it) => it.productId === p.id);
+            return ordered ? { ...p, stock: p.stock + ordered.qty } : p;
+          });
+
+          if (remainingUnpaid > 0) {
+            updatedCustomers = prev.customers.map((c) =>
+              c.id === ord.customerId
+                ? { ...c, balance: Math.max(0, c.balance - remainingUnpaid) }
+                : c
+            );
+            if (prev.customers.some((c) => c.id === ord.customerId)) {
+              updatedLedger = [
+                ...prev.ledgerEntries,
+                {
+                  id: `led-${Date.now()}`,
+                  partyId: ord.customerId,
+                  partyType: 'customer',
+                  date: today,
+                  voucher: ord.orderNumber.replace('#', ''),
+                  type: 'return',
+                  description: `تسوية مديونية طلب (${status}) — ${ord.orderNumber}`,
+                  debit: 0,
+                  credit: remainingUnpaid,
+                },
+              ];
+            }
+          }
+          nextPaidAmount = currentPaid;
+        }
+
+        const updatedOrders = prev.orders.map((o) =>
+          o.id === orderId ? { ...o, status, paidAmount: nextPaidAmount } : o
+        );
+
+        return {
+          ...prev,
+          products: updatedProducts,
+          customers: updatedCustomers,
+          treasuryAccounts: updatedAccounts,
+          transactions: updatedTransactions,
+          ledgerEntries: updatedLedger,
+          orders: updatedOrders,
+        };
+      });
+
+      if (status === 'مكتمل' && remainingUnpaid > 0) {
+        showToast(
+          `تم تسليم الطلب ${targetOrder.orderNumber} وتحصيل المتبقي`,
+          `تم إضافة ${remainingUnpaid.toLocaleString('en-US')} ج.م إلى الخزينة وتحديث حساب العميل`
+        );
+      } else if (isNowCancelledOrReturned && !wasCancelledOrReturned) {
+        showToast(
+          `تم تحديث حالة الطلب إلى "${status}"`,
+          'تمت إعادة الكميات للمخزن وتعديل حساب العميل',
+          'warning'
+        );
+      } else {
+        showToast('تم تحديث حالة الطلب والشحن', `الحالة الجديدة: ${status}`, 'info');
+      }
     },
-    [showToast]
+    [state.orders, showToast]
   );
 
   const addProduct = useCallback(
@@ -640,8 +796,8 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ),
       }));
       showToast(
-        'تم اعتماد تسوية الجرد المخزني',
-        `${delta >= 0 ? `+${delta}` : delta} وحدة — ${reason || 'تعديل جرد فوري'}`
+        'تم حفظ تعديل كمية المخزون',
+        `${delta >= 0 ? `+${delta}` : delta} قطعة — ${reason || 'تعديل كمية'}`
       );
     },
     [showToast]
@@ -932,12 +1088,12 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           date: input.date || getTodayIsoDate(),
           time,
           type: isReceipt ? 'in' : 'out',
-          category: isReceipt ? 'سند قبض وتحصيل' : 'سند صرف لمورد',
+          category: isReceipt ? 'استلام فلوس من عميل' : 'دفع فلوس لمورد',
           description:
             input.notes ||
             (isReceipt
-              ? `تحصيل دفعة من ${partyName}${invoiceSuffix}`
-              : `سداد مستحقات ${partyName}`),
+              ? `استلام دفعة من ${partyName}${invoiceSuffix}`
+              : `دفع حساب ${partyName}`),
           partyName,
           accountId: input.accountId,
           accountName: accName,
@@ -955,7 +1111,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           type: 'payment',
           description:
             input.notes ||
-            (isReceipt ? `سند قبض (${accName})${invoiceSuffix}` : `سند صرف (${accName})`),
+            (isReceipt ? `استلام فلوس (${accName})${invoiceSuffix}` : `دفع فلوس (${accName})`),
           debit: isReceipt ? 0 : input.amount,
           credit: isReceipt ? input.amount : 0,
         };
@@ -972,7 +1128,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
 
       showToast(
-        input.mode === 'receipt' ? 'تم تسجيل سند القبض وتحديث الرصيد' : 'تم تسجيل سند الصرف بنجاح',
+        input.mode === 'receipt' ? 'تم استلام الفلوس وتحديث الحساب' : 'تم تسجيل الدفعة للمورد بنجاح',
         `المبلغ: ${input.amount.toLocaleString('en-US')} ج.م`
       );
     },
@@ -1063,8 +1219,8 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
 
       showToast(
-        input.isRecurring ? 'تم تسجيل المصروف وتثبيت القاعدة الشهرية!' : 'تم تسجيل سند الصرف بنجاح!',
-        `تم خصم ${input.amount.toLocaleString('en-US')} ج.م من ${sourceLabel}`
+        input.isRecurring ? 'تم حفظ المصروف وتثبيته شهرياً' : 'تم تسجيل المصروف بنجاح',
+        `تم خصم ${input.amount.toLocaleString('en-US')} ج.م من الخزينة (${sourceLabel})`
       );
     },
     [state.treasuryAccounts, showToast]
@@ -1085,8 +1241,8 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ),
       }));
       showToast(
-        'تم تحديث قيمة الالتزام الدوري للأشهر القادمة',
-        `القيمة الجديدة ${baseAmount.toLocaleString('en-US')} ج.م — السجلات التاريخية السابقة لم تتأثر`
+        'تم تحديث قيمة المصروف الشهري للأشهر الجاية',
+        `المبلغ الجديد ${baseAmount.toLocaleString('en-US')} ج.م — المصاريف القديمة زي ما هي`
       );
     },
     [showToast]
@@ -1100,7 +1256,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           r.id === ruleId ? { ...r, isActive: !r.isActive } : r
         ),
       }));
-      showToast('تم تحديث حالة الجدولة الشهرية', 'تم تطبيق الحالة فوراً', 'info');
+      showToast('تم تحديث حالة المصروف الشهري', 'تم حفظ التعديل بنجاح', 'info');
     },
     [showToast]
   );
@@ -1122,11 +1278,11 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       if (generated > 0) {
         showToast(
-          `تم توليد ${generated} قيود مصروفات دورية`,
-          `تم الترحيل لشهر ${targetKey} بالقيم المحدثة وخصمها من الخزينة`
+          `تم تسجيل ${generated} مصاريف شهرية ثابتة`,
+          `تم إضافتها لشهر ${targetKey} وخصمها من الخزينة`
         );
       } else {
-        showToast('لا توجد التزامات دورية معلقة لهذا الشهر', 'كافة البنود المجدولة مرحّلة بالفعل', 'info');
+        showToast('كل المصاريف الشهرية متسجلة بالفعل', 'مفيش مصاريف ثابتة ناقصة للشهر ده', 'info');
       }
       return generated;
     },
@@ -1189,8 +1345,53 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
 
       showToast(
-        `تم الترحيل بنجاح (${voucher})`,
-        `تم تحويل ${input.amount.toLocaleString('en-US')} ج.م وترحيل الأرصدة فوراً`
+        `تم التحويل بنجاح (${voucher})`,
+        `تم تحويل ${input.amount.toLocaleString('en-US')} ج.م بنجاح`
+      );
+    },
+    [showToast]
+  );
+
+  const adjustTreasuryBalance = useCallback(
+    (newBalance: number, reason?: string) => {
+      const target = Math.max(0, Number(newBalance) || 0);
+      const today = getTodayIsoDate();
+      const time = getCurrentTimeAr();
+      const voucher = `#ADJ-${Math.floor(1000 + Math.random() * 8999)}`;
+
+      setState((prev) => {
+        const currentTotal = prev.treasuryAccounts.reduce((s, a) => s + a.balance, 0);
+        const delta = target - currentTotal;
+        const updatedAccounts = prev.treasuryAccounts.map((acc, index) =>
+          index === 0 ? { ...acc, balance: target } : { ...acc, balance: 0 }
+        );
+
+        const adjTx: TreasuryTransaction = {
+          id: `tr-adj-${Date.now()}`,
+          voucherNumber: voucher,
+          date: today,
+          time,
+          type: delta >= 0 ? 'in' : 'out',
+          category: 'تعديل رصيد الخزينة (أدمين)',
+          description: reason?.trim() || `تعديل رصيد الخزينة من ${currentTotal.toLocaleString('en-US')} إلى ${target.toLocaleString('en-US')} ج.م`,
+          partyName: 'المدير العام (Admin)',
+          accountId: updatedAccounts[0]?.id ?? 'acc-cash',
+          accountName: 'الخزينة الرئيسية',
+          amount: Math.abs(delta),
+          balanceAfter: target,
+          reference: voucher,
+        };
+
+        return {
+          ...prev,
+          treasuryAccounts: updatedAccounts,
+          transactions: [adjTx, ...prev.transactions],
+        };
+      });
+
+      showToast(
+        'تم تعديل رصيد الخزينة بنجاح',
+        `الرصيد الحالي في الخزينة: ${target.toLocaleString('en-US')} ج.م`
       );
     },
     [showToast]
@@ -1342,6 +1543,7 @@ export const ERPProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         toggleRecurringRule,
         runDueRecurringExpenses,
         transferFunds,
+        adjustTreasuryBalance,
         addUser,
         updateUser,
         toggleUserStatus,

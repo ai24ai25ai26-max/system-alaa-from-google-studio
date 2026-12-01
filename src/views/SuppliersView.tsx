@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useERP } from '../context/ERPContext';
 import { downloadCsv, formatCurrency } from '../utils/format';
+import { buildWhatsAppHref } from '../utils/egypt';
 
 export const SuppliersView: React.FC = () => {
   const { suppliers, openModal, showToast } = useERP();
@@ -39,7 +40,7 @@ export const SuppliersView: React.FC = () => {
         <div>
           <h1 className="font-headline-lg text-on-surface">إدارة الموردين والمصانع</h1>
           <p className="font-body-md text-on-surface-variant">
-            متابعة أوامر التوريد، الأرصدة الدائنة المستحقة للموردين، وشروط السداد الآجل
+            متابعة المشتريات، الفلوس المستحقة للموردين، والمرتجعات
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -48,7 +49,7 @@ export const SuppliersView: React.FC = () => {
             onClick={() => {
               downloadCsv(
                 'suppliers-report.csv',
-                ['الكود', 'المورد', 'النشاط', 'إجمالي التوريدات', 'الرصيد المستحق للمورد', 'شروط السداد'],
+                ['الكود', 'المورد', 'النشاط', 'إجمالي المشتريات', 'فلوس ليه علينا', 'شروط الدفع'],
                 filtered.map((s) => [s.code, s.name, s.category, s.totalSupplied, s.balance, s.paymentTerms])
               );
               showToast('تم تصدير سجل الموردين', `${filtered.length} مورد`);
@@ -72,7 +73,7 @@ export const SuppliersView: React.FC = () => {
             className="h-[42px] px-4 rounded-xl bg-surface-container-high text-on-surface font-label-md flex items-center gap-1.5"
           >
             <span className="material-symbols-outlined text-lg text-tertiary">local_shipping</span>
-            <span>تسجيل فاتورة توريد</span>
+            <span>تسجيل فاتورة شراء</span>
           </button>
           <button
             type="button"
@@ -94,19 +95,19 @@ export const SuppliersView: React.FC = () => {
           </span>
         </div>
         <div className="p-4 rounded-2xl bg-surface-container-lowest/85 shadow-sm border border-outline-variant/20">
-          <span className="font-label-sm text-outline block">حجم التوريدات السنوي</span>
+          <span className="font-label-sm text-outline block">إجمالي المشتريات والتوريدات</span>
           <span className="font-headline-md font-extrabold text-tertiary mt-1 block">
             {formatCurrency(totalSupplied)}
           </span>
         </div>
         <div className="p-4 rounded-2xl bg-surface-container-lowest/85 shadow-sm border border-outline-variant/20">
-          <span className="font-label-sm text-outline block">مستحقات الموردين (دائن)</span>
+          <span className="font-label-sm text-outline block">فلوس للموردين علينا</span>
           <span className="font-headline-md font-extrabold text-primary mt-1 block">
             {formatCurrency(totalPayables)}
           </span>
         </div>
         <div className="p-4 rounded-2xl bg-surface-container-lowest/85 shadow-sm border border-outline-variant/20">
-          <span className="font-label-sm text-outline block">متوسط فترة التسهيل</span>
+          <span className="font-label-sm text-outline block">متوسط مهلة الدفع</span>
           <span className="font-headline-md font-extrabold text-emerald-600 mt-1 block">30 يوم آجل</span>
         </div>
       </div>
@@ -129,7 +130,7 @@ export const SuppliersView: React.FC = () => {
           {[
             { id: 'all', label: 'الكل' },
             { id: 'نشط', label: 'موردون نشطون' },
-            { id: 'creditors', label: 'أرصدة مستحقة' },
+            { id: 'creditors', label: 'ليهم فلوس علينا' },
             { id: 'مراجعة', label: 'قيد المراجعة' },
           ].map((chip) => (
             <button
@@ -155,17 +156,16 @@ export const SuppliersView: React.FC = () => {
             <thead className="bg-surface-container-low text-outline font-label-sm">
               <tr>
                 <th className="p-3.5">المورد / المصنع</th>
-                <th className="p-3.5">النشاط والتوريد</th>
+                <th className="p-3.5">نوع البضاعة والعنوان</th>
                 <th className="p-3.5">إجمالي التوريدات</th>
-                <th className="p-3.5">الرصيد الدائن (علينا)</th>
-                <th className="p-3.5">نسبة استغلال التسهيل</th>
-                <th className="p-3.5">شروط السداد</th>
+                <th className="p-3.5">فلوس ليه علينا</th>
+                <th className="p-3.5">نظام الدفع</th>
                 <th className="p-3.5 text-center">إجراءات</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-outline-variant/15 tabular-nums">
               {filtered.map((s) => {
-                const pct = s.creditLimit > 0 ? Math.min(100, Math.round((s.balance / s.creditLimit) * 100)) : 0;
+                const waHref = buildWhatsAppHref(s.phone, `أهلاً بك ${s.name}`);
                 return (
                   <tr key={s.id} className="hover:bg-surface-container-low/50 transition-colors">
                     <td className="p-3.5">
@@ -177,7 +177,7 @@ export const SuppliersView: React.FC = () => {
                         </span>
                         {(s.contactPerson || s.governorate) && (
                           <span className="text-[11px] text-on-surface-variant block mt-0.5">
-                            {[s.contactPerson ? `المندوب: ${s.contactPerson}` : '', s.governorate]
+                            {[s.contactPerson ? `المسؤول: ${s.contactPerson}` : '', s.governorate]
                               .filter(Boolean)
                               .join(' • ')}
                           </span>
@@ -189,15 +189,8 @@ export const SuppliersView: React.FC = () => {
                       {s.address && <span className="text-[11px] text-outline block">{s.address}</span>}
                     </td>
                     <td className="p-3.5 font-bold text-on-surface">{formatCurrency(s.totalSupplied)}</td>
-                    <td className="p-3.5 font-extrabold text-primary">{formatCurrency(s.balance)}</td>
-                    <td className="p-3.5 w-44">
-                      <div className="flex justify-between text-xs text-outline mb-1">
-                        <span>{pct}%</span>
-                        <span>حد: {formatCurrency(s.creditLimit)}</span>
-                      </div>
-                      <div className="h-1.5 rounded-full bg-surface-container overflow-hidden">
-                        <div className="h-full bg-tertiary rounded-full" style={{ width: `${pct}%` }} />
-                      </div>
+                    <td className="p-3.5 font-extrabold text-primary">
+                      {s.balance > 0 ? formatCurrency(s.balance) : 'خالص (0 ج.م)'}
                     </td>
                     <td className="p-3.5 font-label-sm text-on-surface-variant">{s.paymentTerms}</td>
                     <td className="p-3.5 text-center">
@@ -207,7 +200,7 @@ export const SuppliersView: React.FC = () => {
                           onClick={() => openModal({ type: 'supply-order', supplier: s })}
                           className="px-2.5 py-1 rounded-lg bg-tertiary-fixed hover:bg-tertiary hover:text-white text-tertiary font-label-sm font-bold transition-colors"
                         >
-                          توريد
+                          شراء بضاعة
                         </button>
                         <button
                           type="button"
@@ -221,14 +214,14 @@ export const SuppliersView: React.FC = () => {
                           onClick={() => openModal({ type: 'payment', mode: 'disbursement', partyId: s.id })}
                           className="px-2.5 py-1 rounded-lg bg-primary-container/15 hover:bg-primary-container hover:text-on-primary text-primary font-label-sm font-bold transition-colors"
                         >
-                          سداد
+                          دفع فلوس
                         </button>
                         <button
                           type="button"
                           onClick={() => openModal({ type: 'statement', partyType: 'supplier', partyId: s.id })}
                           className="px-2.5 py-1 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface font-label-sm font-bold"
                         >
-                          كشف
+                          سجل التعاملات
                         </button>
                         <button
                           type="button"
@@ -238,6 +231,24 @@ export const SuppliersView: React.FC = () => {
                         >
                           <span className="material-symbols-outlined text-lg">edit</span>
                         </button>
+                        {waHref ? (
+                          <a
+                            href={waHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-1.5 rounded-lg hover:bg-emerald-500/15 text-emerald-600 inline-flex items-center justify-center"
+                            title="فتح محادثة واتساب مباشرة"
+                          >
+                            <span className="material-symbols-outlined text-lg">chat</span>
+                          </a>
+                        ) : (
+                          <span
+                            className="p-1.5 rounded-lg text-outline/40 inline-flex items-center justify-center"
+                            title="لا يوجد رقم هاتف صالح"
+                          >
+                            <span className="material-symbols-outlined text-lg">chat</span>
+                          </span>
+                        )}
                       </div>
                     </td>
                   </tr>

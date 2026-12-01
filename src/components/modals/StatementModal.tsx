@@ -54,10 +54,10 @@ export const StatementModal: React.FC = () => {
   const handleExportCsv = () => {
     downloadCsv(
       `statement-${activeParty.code}.csv`,
-      ['التاريخ', 'السند', 'البيان', 'مدين', 'دائن', 'الرصيد التراكمي'],
+      ['التاريخ', 'رقم العملية', 'التفاصيل', 'عليه (+)', 'دفع (-)', 'الرصيد'],
       filteredRows.map((r) => [r.date, r.voucher, r.description, r.debit, r.credit, r.runningBalance])
     );
-    showToast('تم تصدير كشف الحساب', `تم تحميل ملف statement-${activeParty.code}.csv`);
+    showToast('تم تصدير سجل التعاملات', `تم تحميل ملف statement-${activeParty.code}.csv`);
   };
 
   return (
@@ -71,8 +71,8 @@ export const StatementModal: React.FC = () => {
               <span className="material-symbols-outlined text-2xl">description</span>
             </div>
             <div>
-              <h2 className="font-headline-md text-on-surface font-bold">كشف حساب مالي تفصيلي</h2>
-              <p className="font-body-sm text-outline">حركات الفواتير، سندات القبض والصرف، والرصيد التراكمي المدقق</p>
+              <h2 className="font-headline-md text-on-surface font-bold">سجل التعاملات والحساب التفصيلي</h2>
+              <p className="font-body-sm text-outline">ملخص الفواتير والدفعات والرصيد المتبقي</p>
             </div>
           </div>
 
@@ -163,33 +163,31 @@ export const StatementModal: React.FC = () => {
             >
               <span className="material-symbols-outlined text-lg">payments</span>
               <span>
-                {partyType === 'customer' ? 'تسجيل دفعة / سند قبض جديد' : 'تسجيل سداد للمورد'}
+                {partyType === 'customer' ? 'استلام فلوس من العميل' : 'دفع فلوس للمورد'}
               </span>
             </button>
           </div>
 
-          {/* 4 Balance KPIs */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 tabular-nums">
+          {/* 3 Balance KPIs (No Credit Limit) */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 tabular-nums">
             <div className="p-3.5 rounded-xl bg-surface-container-low">
-              <span className="font-label-sm text-outline block">إجمالي المدين</span>
+              <span className="font-label-sm text-outline block">
+                {partyType === 'customer' ? 'إجمالي المشتريات / الفواتير' : 'إجمالي المدفوع للمورد'}
+              </span>
               <span className="font-headline-sm font-bold text-on-surface mt-1 block">
                 {formatCurrency(totalDebit)}
               </span>
             </div>
             <div className="p-3.5 rounded-xl bg-surface-container-low">
-              <span className="font-label-sm text-outline block">إجمالي الدائن</span>
+              <span className="font-label-sm text-outline block">
+                {partyType === 'customer' ? 'إجمالي المدفوعات المستلمة' : 'إجمالي الفواتير المشتراة'}
+              </span>
               <span className="font-headline-sm font-bold text-emerald-600 mt-1 block">
                 {formatCurrency(totalCredit)}
               </span>
             </div>
-            <div className="p-3.5 rounded-xl bg-surface-container-low">
-              <span className="font-label-sm text-outline block">حد الائتمان المسموح</span>
-              <span className="font-headline-sm font-bold text-tertiary mt-1 block">
-                {formatCurrency(activeParty.creditLimit)}
-              </span>
-            </div>
             <div className="p-3.5 rounded-xl bg-primary-container/10 border border-primary-container/20">
-              <span className="font-label-sm text-primary font-bold block">صافي الرصيد المستحق</span>
+              <span className="font-label-sm text-primary font-bold block">المتبقي حالياً</span>
               <span className="font-headline-sm font-extrabold text-primary mt-1 block">
                 {formatCurrency(netBalance)}
               </span>
@@ -203,7 +201,7 @@ export const StatementModal: React.FC = () => {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="بحث برقم السند أو البيان..."
+                placeholder="بحث برقم العملية أو التفاصيل..."
                 className="h-9 px-3 rounded-xl bg-surface-container-low text-on-surface font-body-sm focus:outline-none"
               />
               <select
@@ -213,7 +211,7 @@ export const StatementModal: React.FC = () => {
               >
                 <option value="all">جميع الحركات</option>
                 <option value="invoice">الفواتير فقط</option>
-                <option value="payment">سندات القبض/الصرف</option>
+                <option value="payment">الدفعات المسجلة</option>
               </select>
             </div>
             <label className="flex items-center gap-2 cursor-pointer font-label-sm text-on-surface-variant">
@@ -223,7 +221,7 @@ export const StatementModal: React.FC = () => {
                 onChange={(e) => setShowCumulative(e.target.checked)}
                 className="accent-primary-container w-4 h-4"
               />
-              <span>إظهار عمود الرصيد التراكمي</span>
+              <span>إظهار عمود الرصيد المتبقي</span>
             </label>
           </div>
 
@@ -233,11 +231,11 @@ export const StatementModal: React.FC = () => {
               <thead className="bg-surface-container-low text-outline font-label-sm">
                 <tr>
                   <th className="p-3">التاريخ</th>
-                  <th className="p-3">رقم السند</th>
-                  <th className="p-3">البيان المحاسبي</th>
-                  <th className="p-3">مدين (+)</th>
-                  <th className="p-3">دائن (-)</th>
-                  {showCumulative && <th className="p-3">الرصيد التراكمي</th>}
+                  <th className="p-3">رقم العملية</th>
+                  <th className="p-3">تفاصيل التعامل</th>
+                  <th className="p-3">عليه (+)</th>
+                  <th className="p-3">دفع (-)</th>
+                  {showCumulative && <th className="p-3">الرصيد</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline-variant/15 tabular-nums">
@@ -262,7 +260,7 @@ export const StatementModal: React.FC = () => {
                 {filteredRows.length === 0 && (
                   <tr>
                     <td colSpan={6} className="p-6 text-center text-outline">
-                      لا توجد قيود مسجلة مطابقة للتصفية الحالية.
+                      لا توجد معاملات مسجلة مطابقة للبحث.
                     </td>
                   </tr>
                 )}
@@ -274,7 +272,7 @@ export const StatementModal: React.FC = () => {
           <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-outline-variant/20 no-print">
             <div className="flex items-center gap-2 text-xs text-outline">
               <span className="material-symbols-outlined text-emerald-600 text-lg">verified</span>
-              <span>ختم المراجعة المحاسبية الإلكترونية — علاء الدين ERP</span>
+              <span>سجل تعاملات إلكتروني — علاء الدين ERP</span>
             </div>
             <div className="flex items-center gap-2">
               <button

@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useERP } from '../../context/ERPContext';
 import { formatCurrency } from '../../utils/format';
+import { calculateFinancialMetrics } from '../../utils/accounting';
 
 interface Message {
   id: string;
@@ -49,10 +50,7 @@ export const AladdinAIAssistant: React.FC = () => {
 
   const buildErpContextSnapshot = () => {
     const totalLiquidity = treasuryAccounts.reduce((s, a) => s + a.balance, 0);
-    const totalRevenue = orders
-      .filter((o) => o.status !== 'ملغي')
-      .reduce((s, o) => s + o.total, 0);
-    const totalExpenses = expenses.reduce((s, e) => s + e.amount, 0);
+    const metrics = calculateFinancialMetrics(orders, products, expenses, recurringRules);
     const lowStock = products
       .filter((p) => p.stock <= p.minStock)
       .map((p) => ({ name: p.name, sku: p.sku, stock: p.stock, minStock: p.minStock, supplier: p.supplierName }));
@@ -61,8 +59,13 @@ export const AladdinAIAssistant: React.FC = () => {
       summary: {
         totalLiquidityEGP: totalLiquidity,
         ordersCount: orders.length,
-        recentOrdersTotalEGP: totalRevenue,
-        monthlyExpensesEGP: totalExpenses,
+        fulfilledOrdersCount: metrics.fulfilledOrdersCount,
+        confirmedMerchandiseSalesEGP: metrics.itemsSales,
+        realCogsEGP: metrics.realCogs,
+        grossProfitEGP: metrics.grossProfit,
+        operatingExpensesEGP: metrics.operatingExpenses,
+        netProfitEGP: metrics.netProfit,
+        pendingShippingDepositsEGP: metrics.pendingShippingDeposits,
         receivablesFromCustomersEGP: customers.reduce((s, c) => s + c.balance, 0),
         payablesToSuppliersEGP: suppliers.reduce((s, sup) => s + sup.balance, 0),
       },

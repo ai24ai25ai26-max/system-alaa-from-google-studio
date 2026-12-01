@@ -1,9 +1,17 @@
 import React, { useMemo, useState } from 'react';
 import { useERP } from '../../context/ERPContext';
+import { buildWhatsAppHref } from '../../utils/egypt';
 import { formatCurrency, getOrderRemainingDebt, getTodayIsoDate } from '../../utils/format';
 
+const PAYMENT_CHANNELS = [
+  { id: 'acc-cash', label: 'كاش', icon: 'payments' },
+  { id: 'acc-instapay', label: 'إنستاباي', icon: 'bolt' },
+  { id: 'acc-wallet', label: 'فودافون كاش', icon: 'smartphone' },
+  { id: 'acc-bank', label: 'تحويل بنكي', icon: 'account_balance' },
+];
+
 export const PaymentModal: React.FC = () => {
-  const { modal, closeModal, customers, suppliers, orders, treasuryAccounts, recordPayment } = useERP();
+  const { modal, closeModal, customers, suppliers, orders, recordPayment } = useERP();
 
   const initialMode = modal.type === 'payment' ? modal.mode : 'receipt';
   const initialPartyId = modal.type === 'payment' && modal.partyId ? modal.partyId : '';
@@ -14,11 +22,10 @@ export const PaymentModal: React.FC = () => {
   );
   const [selectedOrderId, setSelectedOrderId] = useState<string>('');
   const [amount, setAmount] = useState<number>(5000);
-  const [accountId, setAccountId] = useState<string>(treasuryAccounts[0]?.id ?? 'acc-cash');
+  const [accountId, setAccountId] = useState<string>('acc-cash');
   const [date, setDate] = useState<string>(getTodayIsoDate());
   const [reference, setReference] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
-  const [sendWhatsapp, setSendWhatsapp] = useState<boolean>(true);
   const [attachmentName, setAttachmentName] = useState<string>('');
 
   const activeList = mode === 'receipt' ? customers : suppliers;
@@ -41,6 +48,15 @@ export const PaymentModal: React.FC = () => {
 
   const dueBalance = selectedParty?.balance ?? 0;
   const remainingBalance = Math.max(0, dueBalance - (Number(amount) || 0));
+
+  const waHref = selectedParty?.phone
+    ? buildWhatsAppHref(
+        selectedParty.phone,
+        mode === 'receipt'
+          ? `أهلاً ${selectedParty.name}، تم تسجيل دفعة بقيمة ${formatCurrency(amount)}. المتبقي الحالي: ${formatCurrency(remainingBalance)}.`
+          : `أهلاً ${selectedParty.name}، تم سداد دفعة بقيمة ${formatCurrency(amount)}. الرصيد المتبقي: ${formatCurrency(remainingBalance)}.`
+      )
+    : null;
 
   const handleOrderSelect = (ordId: string) => {
     setSelectedOrderId(ordId);
@@ -79,9 +95,9 @@ export const PaymentModal: React.FC = () => {
             </div>
             <div>
               <h2 className="font-headline-md text-on-surface font-bold">
-                {mode === 'receipt' ? 'تسجيل دفعة وسند قبض جديد' : 'تسجيل سند صرف وسداد لمورد'}
+                {mode === 'receipt' ? 'استلام فلوس من عميل' : 'دفع فلوس لمورد'}
               </h2>
-              <p className="font-body-sm text-outline">ترحيل لحظي إلى الخزينة وكشف حساب الطرف والفواتير</p>
+              <p className="font-body-sm text-outline">تسجيل الدفعة في الخزينة وتحديث الحساب والفواتير فوراً</p>
             </div>
           </div>
 
@@ -100,7 +116,7 @@ export const PaymentModal: React.FC = () => {
                     : 'text-on-surface-variant hover:text-on-surface'
                 }`}
               >
-                سند قبض (عميل)
+                استلام فلوس (عميل)
               </button>
               <button
                 type="button"
@@ -115,7 +131,7 @@ export const PaymentModal: React.FC = () => {
                     : 'text-on-surface-variant hover:text-on-surface'
                 }`}
               >
-                سند صرف (مورد)
+                دفع فلوس (مورد)
               </button>
             </div>
             <button
@@ -145,7 +161,7 @@ export const PaymentModal: React.FC = () => {
               >
                 {activeList.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name} — المستحق: {formatCurrency(p.balance)}
+                    {p.name} — الرصيد: {formatCurrency(p.balance)}
                   </option>
                 ))}
               </select>
@@ -153,11 +169,11 @@ export const PaymentModal: React.FC = () => {
 
             <div className="md:col-span-5 p-3.5 rounded-xl bg-surface-container-low/80 flex items-center justify-between tabular-nums">
               <div>
-                <span className="font-label-sm text-outline block">الرصيد المستحق حالياً</span>
+                <span className="font-label-sm text-outline block">الرصيد الحالي</span>
                 <span className="font-headline-sm font-extrabold text-primary">{formatCurrency(dueBalance)}</span>
               </div>
               <div className="text-left">
-                <span className="font-label-sm text-outline block">المتبقي بعد السداد</span>
+                <span className="font-label-sm text-outline block">المتبقي بعد الدفعة</span>
                 <span className="font-headline-sm font-extrabold text-emerald-600">
                   {formatCurrency(remainingBalance)}
                 </span>
@@ -175,7 +191,7 @@ export const PaymentModal: React.FC = () => {
                 </label>
                 <span className="text-xs text-outline">
                   {openCustomerOrders.length > 0
-                    ? `${openCustomerOrders.length} فاتورة غير مسددة بالكامل`
+                    ? `${openCustomerOrders.length} فاتورة عليها متبقي`
                     : 'لا توجد فواتير مفتوحة لهذا العميل'}
                 </span>
               </div>
@@ -185,7 +201,7 @@ export const PaymentModal: React.FC = () => {
                 disabled={openCustomerOrders.length === 0}
                 className="w-full h-[42px] px-3 rounded-xl bg-surface-container-lowest text-on-surface font-body-sm focus:outline-none focus:ring-2 focus:ring-tertiary/40 disabled:opacity-60"
               >
-                <option value="">— تحصيل عام على حساب العميل (بدون ربط بفاتورة محددة) —</option>
+                <option value="">— دفعة عامة على حساب العميل (بدون ربط بفاتورة محددة) —</option>
                 {openCustomerOrders.map(({ ord, remaining }) => (
                   <option key={ord.id} value={ord.id}>
                     {ord.orderNumber} ({ord.date}) — الإجمالي: {formatCurrency(ord.total)} • المتبقي: {formatCurrency(remaining)}
@@ -198,21 +214,21 @@ export const PaymentModal: React.FC = () => {
           {/* Amount + Quick Half/Full Buttons */}
           <div className="p-4 rounded-xl bg-surface-container-low/60 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="font-label-lg text-on-surface font-bold">قيمة الدفعة المسددة (ج.م)</label>
+              <label className="font-label-lg text-on-surface font-bold">المبلغ المدفوع (ج.م)</label>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setAmount(Math.round(dueBalance / 2))}
                   className="px-3 py-1 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface font-label-sm font-bold"
                 >
-                  سداد النصف ({formatCurrency(Math.round(dueBalance / 2))})
+                  دفع النصف ({formatCurrency(Math.round(dueBalance / 2))})
                 </button>
                 <button
                   type="button"
                   onClick={() => setAmount(dueBalance)}
                   className="px-3 py-1 rounded-lg bg-primary-container/15 hover:bg-primary-container hover:text-on-primary text-primary font-label-sm font-bold transition-colors"
                 >
-                  سداد كامل المستحق ({formatCurrency(dueBalance)})
+                  دفع كامل المبلغ ({formatCurrency(dueBalance)})
                 </button>
               </div>
             </div>
@@ -227,40 +243,37 @@ export const PaymentModal: React.FC = () => {
             />
           </div>
 
-          {/* 4 Payment Channels */}
+          {/* 4 Payment Channels (Method Tags Only, No Split Balances) */}
           <div className="space-y-2">
-            <label className="font-label-md text-on-surface font-semibold block">
-              {mode === 'receipt' ? 'حساب الإيداع (الخزينة / البنك)' : 'حساب الصرف (الخزينة / البنك)'}
-            </label>
+            <label className="font-label-md text-on-surface font-semibold block">طريقة الدفع</label>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              {treasuryAccounts.map((acc) => {
-                const selected = accountId === acc.id;
+              {PAYMENT_CHANNELS.map((ch) => {
+                const selected = accountId === ch.id;
                 return (
                   <button
-                    key={acc.id}
+                    key={ch.id}
                     type="button"
-                    onClick={() => setAccountId(acc.id)}
+                    onClick={() => setAccountId(ch.id)}
                     className={`p-3 rounded-xl text-center transition-all flex flex-col items-center justify-center gap-1 ${
                       selected
                         ? 'bg-primary-container/10 ring-2 ring-primary-container shadow-sm'
                         : 'bg-surface-container-low hover:bg-surface-container'
                     }`}
                   >
-                    <span className="material-symbols-outlined text-xl text-primary">{acc.icon}</span>
+                    <span className="material-symbols-outlined text-xl text-primary">{ch.icon}</span>
                     <span className="font-label-md text-on-surface font-bold truncate max-w-full">
-                      {acc.shortName}
+                      {ch.label}
                     </span>
-                    <span className="font-label-sm text-outline tabular-nums">{formatCurrency(acc.balance)}</span>
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {/* Date, Reference, Attachment */}
+          {/* Date, Reference, Attachment (Optional) */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="flex flex-col gap-1">
-              <label className="font-label-sm text-on-surface font-semibold">تاريخ السند</label>
+              <label className="font-label-sm text-on-surface font-semibold">تاريخ العملية</label>
               <input
                 type="date"
                 value={date}
@@ -269,7 +282,7 @@ export const PaymentModal: React.FC = () => {
               />
             </div>
             <div className="flex flex-col gap-1">
-              <label className="font-label-sm text-on-surface font-semibold">رقم المرجع / الإيصال</label>
+              <label className="font-label-sm text-on-surface font-semibold">رقم المرجع / الإيصال (اختياري)</label>
               <input
                 type="text"
                 value={reference}
@@ -279,41 +292,58 @@ export const PaymentModal: React.FC = () => {
               />
             </div>
             <div className="flex flex-col gap-1">
-              <label className="font-label-sm text-on-surface font-semibold">إرفاق صورة الإيصال</label>
-              <label className="h-[42px] px-3 rounded-xl bg-surface-container-low hover:bg-surface-container flex items-center gap-2 cursor-pointer text-outline truncate">
-                <span className="material-symbols-outlined text-lg text-primary">attach_file</span>
-                <span className="font-body-sm truncate">{attachmentName || 'اختر ملف PDF / صورة'}</span>
-                <input
-                  type="file"
-                  className="sr-only"
-                  onChange={(e) => setAttachmentName(e.target.files?.[0]?.name ?? '')}
-                />
-              </label>
+              <label className="font-label-sm text-on-surface font-semibold">إرفاق صورة الإيصال (اختياري)</label>
+              <div className="flex items-center gap-1.5">
+                <label className="flex-1 h-[42px] px-3 rounded-xl bg-surface-container-low hover:bg-surface-container flex items-center gap-2 cursor-pointer text-outline truncate">
+                  <span className="material-symbols-outlined text-lg text-primary">attach_file</span>
+                  <span className="font-body-sm truncate">{attachmentName || 'اختيار ملف (اختياري)'}</span>
+                  <input
+                    type="file"
+                    className="sr-only"
+                    onChange={(e) => setAttachmentName(e.target.files?.[0]?.name ?? '')}
+                  />
+                </label>
+                {attachmentName && (
+                  <button
+                    type="button"
+                    onClick={() => setAttachmentName('')}
+                    className="h-[42px] px-2.5 rounded-xl bg-error-container/50 text-error text-xs font-bold"
+                    title="إزالة المرفق"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
           <div className="flex flex-col gap-1">
-            <label className="font-label-sm text-on-surface font-semibold">بيان السند والملاحظات</label>
+            <label className="font-label-sm text-on-surface font-semibold">ملاحظات (اختياري)</label>
             <input
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="مثال: سداد دفعة من الفواتير المستحقة..."
+              placeholder="مثال: دفعة من الحساب..."
               className="h-[42px] px-3.5 rounded-xl bg-surface-container-low text-on-surface font-body-md focus:outline-none"
             />
           </div>
 
-          <label className="flex items-center gap-2.5 p-3 rounded-xl bg-emerald-500/10 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={sendWhatsapp}
-              onChange={(e) => setSendWhatsapp(e.target.checked)}
-              className="w-4 h-4 accent-emerald-600"
-            />
-            <span className="font-label-md text-emerald-800 dark:text-emerald-300">
-              إرسال إشعار تأكيد السداد تلقائياً عبر WhatsApp للطرف الآخر
-            </span>
-          </label>
+          {waHref && (
+            <div className="p-3 rounded-xl bg-emerald-500/10 flex flex-wrap items-center justify-between gap-2">
+              <span className="font-body-sm text-emerald-800 dark:text-emerald-300">
+                تقدر تفتح واتساب مباشرة لمراسلة <strong>{selectedParty?.name}</strong> وتعديل أو مسح الرسالة قبل الإرسال.
+              </span>
+              <a
+                href={waHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-label-sm font-bold inline-flex items-center gap-1.5"
+              >
+                <span className="material-symbols-outlined text-base">chat</span>
+                <span>فتح واتساب</span>
+              </a>
+            </div>
+          )}
 
           <div className="flex items-center justify-end gap-3 pt-2 border-t border-outline-variant/20">
             <button
@@ -327,7 +357,7 @@ export const PaymentModal: React.FC = () => {
               type="submit"
               className="h-[42px] px-6 rounded-xl bg-gradient-to-l from-primary-container to-secondary-container text-on-primary font-label-lg font-bold shadow-lg hover:brightness-105"
             >
-              اعتماد وترحيل السند الآن
+              حفظ الدفعة الآن
             </button>
           </div>
         </form>
@@ -335,3 +365,4 @@ export const PaymentModal: React.FC = () => {
     </div>
   );
 };
+

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useERP } from '../context/ERPContext';
+import { calculateFinancialMetrics } from '../utils/accounting';
 import { formatCurrency } from '../utils/format';
 
 export const DashboardView: React.FC = () => {
@@ -7,6 +8,7 @@ export const DashboardView: React.FC = () => {
     orders,
     products,
     expenses,
+    recurringRules,
     treasuryAccounts,
     customers,
     setActivePath,
@@ -18,29 +20,38 @@ export const DashboardView: React.FC = () => {
   const [chartRange, setChartRange] = useState<'7d' | '30d'>('30d');
   const [tableFilter, setTableFilter] = useState<'all' | 'POS' | 'مبيعات'>('all');
 
-  const totalSales = useMemo(
-    () => orders.filter((o) => o.status !== 'ملغي').reduce((s, o) => s + o.total, 0),
-    [orders]
+  const metrics = useMemo(
+    () => calculateFinancialMetrics(orders, products, expenses, recurringRules),
+    [orders, products, expenses, recurringRules]
   );
+
   const totalLiquidity = useMemo(
     () => treasuryAccounts.reduce((s, a) => s + a.balance, 0),
     [treasuryAccounts]
   );
-  const totalExpenses = useMemo(() => expenses.reduce((s, e) => s + e.amount, 0), [expenses]);
   const lowStockCount = useMemo(
     () => products.filter((p) => p.stock <= p.minStock).length,
     [products]
   );
   const pendingOrdersCount = useMemo(
-    () => orders.filter((o) => o.status === 'قيد التجهيز' || o.status === 'آجل').length,
+    () =>
+      orders.filter(
+        (o) =>
+          o.status === 'قيد التجهيز' ||
+          o.status === 'قيد الانتظار' ||
+          o.status === 'قيد الشحن' ||
+          o.status === 'آجل'
+      ).length,
     [orders]
   );
 
-  // Payment channels breakdown from live orders
+  // Payment channels breakdown from fulfilled orders only (confirmed merchandise sales)
   const channelStats = useMemo(() => {
-    const active = orders.filter((o) => o.status !== 'ملغي' && o.status !== 'مرتجع شحن');
+    const fulfilled = orders.filter((o) => o.status === 'مكتمل');
     const sumBy = (m: string) =>
-      active.filter((o) => o.paymentMethod === m).reduce((s, o) => s + o.total, 0);
+      fulfilled
+        .filter((o) => o.paymentMethod === m)
+        .reduce((s, o) => s + o.items.reduce((is, it) => is + it.unitPrice * it.qty, 0), 0);
     const cash = sumBy('كاش');
     const instapay = sumBy('إنستاباي') + sumBy('فودافون كاش');
     const bank = sumBy('تحويل بنكي');
@@ -50,7 +61,7 @@ export const DashboardView: React.FC = () => {
       { label: 'كاش وخزينة', value: cash, pct: Math.round((cash / grand) * 100), color: '#ff6b57' },
       { label: 'إنستاباي ومحافظ', value: instapay, pct: Math.round((instapay / grand) * 100), color: '#006398' },
       { label: 'تحويل بنكي', value: bank, pct: Math.round((bank / grand) * 100), color: '#10b981' },
-      { label: 'مبيعات آجلة / COD', value: deferred, pct: Math.round((deferred / grand) * 100), color: '#fd8863' },
+      { label: 'مبيعات آجلة', value: deferred, pct: Math.round((deferred / grand) * 100), color: '#fd8863' },
     ];
   }, [orders]);
 
@@ -58,25 +69,66 @@ export const DashboardView: React.FC = () => {
     return orders.filter((o) => (tableFilter === 'all' ? true : o.source === tableFilter)).slice(0, 5);
   }, [orders, tableFilter]);
 
-  const points =
-    chartRange === '30d'
-      ? [28, 34, 31, 42, 39, 48, 52, 46, 58, 63, 60, 74]
-      : [42, 48, 45, 56, 61, 68, 74];
+  const chartSeries = useMemo(() => {
+    const fulfilled = orders.filter((o) => o.status === 'مكتمل');
+    const byDate = new Map<string, number>();
+    for (const o of fulfilled) {
+      const sales = o.items.reduce((s, it) => s + it.unitPrice * it.qty, 0);
+      byDate.set(o.date, (byDate.get(o.date) ?? 0) + sales);
+    }
+    const sortedEntries = Array.from(byDate.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+    const limit = chartRange === '7d' ? 7 : 12;
+    const sliced = sortedEntries.slice(-limit);
+    if (sliced.length === 0) {
+      return [
+        { label: 'لا توجد مبيعات مكتملة', value: 0 },
+        { label: 'اليوم', value: 0 },
+      ];
+    }
+    if (sliced.length === 1) {
+      return [
+        { label: 'البداية', value: 0 },
+        { label: sliced[0][0].slice(5), value: sliced[0][1] },
+      ];
+    }
+    return sliced.map(([date, value]) => ({ label: date.slice(5), value }));
+  }, [orders, chartRange]);
+
+  const maxPoint = Math.max(...chartSeries.map((p) => p.value), 1);
 
   const svgPath = useMemo(() => {
     const w = 600;
     const h = 190;
-    const step = w / (points.length - 1);
-    return points
-      .map((val, idx) => {
+    const step = w / Math.max(1, chartSeries.length - 1);
+    return chartSeries
+      .map((pt, idx) => {
         const x = idx * step;
-        const y = h - (val / 85) * (h - 24) - 10;
+        const y = h - (pt.value / maxPoint) * (h - 28) - 10;
         return `${idx === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
       })
       .join(' ');
-  }, [points]);
+  }, [chartSeries, maxPoint]);
 
   const areaPath = `${svgPath} L 600 190 L 0 190 Z`;
+
+  const lowStockProducts = useMemo(
+    () => products.filter((p) => p.stock <= p.minStock),
+    [products]
+  );
+
+  const aiInsightText = useMemo(() => {
+    const parts: string[] = [];
+    if (lowStockProducts.length > 0) {
+      const names = lowStockProducts.slice(0, 2).map((p) => `"${p.name}"`).join(' و');
+      parts.push(`تم رصد ${lowStockProducts.length} أصناف عند حد إعادة الطلب (${names}).`);
+    } else {
+      parts.push('مستويات المخزون لجميع الأصناف في النطاق الآمن حالياً.');
+    }
+    parts.push(
+      `المبيعات المؤكدة ${formatCurrency(metrics.itemsSales)} بمجمل ربح ${formatCurrency(metrics.grossProfit)}، وعربونات قيد الشحن المعزولة ${formatCurrency(metrics.pendingShippingDeposits)}.`
+    );
+    return parts.join(' ');
+  }, [lowStockProducts, metrics]);
 
   return (
     <div className="space-y-space-lg">
@@ -99,14 +151,6 @@ export const DashboardView: React.FC = () => {
           >
             <span className="material-symbols-outlined text-primary-container text-xl">point_of_sale</span>
             <span>فتح الكاشير السريع</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => openModal({ type: 'transfer' })}
-            className="h-[42px] px-4 rounded-xl bg-surface-container-lowest hover:bg-surface-container-low text-on-surface font-label-md shadow-sm border border-outline-variant/25 flex items-center gap-2 transition-all"
-          >
-            <span className="material-symbols-outlined text-tertiary text-xl">sync_alt</span>
-            <span>تحويل أرصدة</span>
           </button>
           <button
             type="button"
@@ -133,7 +177,7 @@ export const DashboardView: React.FC = () => {
               </span>
             </div>
             <p className="font-body-sm text-on-surface-variant mt-0.5">
-              تم رصد نقص في صنف "بن برازيلي محمص فاخر" ونفاد "ويفر شوكولاتة". المبيعات مرتفعة بنسبة +18.4% مقارنة بالأسبوع الماضي.
+              {aiInsightText}
             </p>
           </div>
         </div>
@@ -159,20 +203,22 @@ export const DashboardView: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-gutter">
         <div className="p-space-md rounded-2xl bg-surface-container-lowest/85 backdrop-blur-xl shadow-sm border border-outline-variant/20 flex flex-col justify-between gap-2">
           <div className="flex items-center justify-between">
-            <span className="font-label-sm text-outline">إجمالي المبيعات المسجلة</span>
+            <span className="font-label-sm text-outline">المبيعات المؤكدة (طلبات مكتملة)</span>
             <span className="w-9 h-9 rounded-xl bg-primary-container/15 text-primary flex items-center justify-center">
               <span className="material-symbols-outlined text-xl">trending_up</span>
             </span>
           </div>
           <div className="font-headline-md font-extrabold text-on-surface tabular-nums">
-            {formatCurrency(totalSales)}
+            {formatCurrency(metrics.itemsSales)}
           </div>
-          <span className="font-label-sm text-emerald-600 font-bold">+18.4% عن الأسبوع الماضي</span>
+          <span className="font-label-sm text-emerald-600 font-bold">
+            مجمل الربح: {formatCurrency(metrics.grossProfit)} ({metrics.fulfilledOrdersCount} مكتمل)
+          </span>
         </div>
 
         <div className="p-space-md rounded-2xl bg-surface-container-lowest/85 backdrop-blur-xl shadow-sm border border-outline-variant/20 flex flex-col justify-between gap-2">
           <div className="flex items-center justify-between">
-            <span className="font-label-sm text-outline">إجمالي السيولة بالخزائن</span>
+            <span className="font-label-sm text-outline">إجمالي رصيد الخزينة</span>
             <span className="w-9 h-9 rounded-xl bg-tertiary-fixed text-tertiary flex items-center justify-center">
               <span className="material-symbols-outlined text-xl">account_balance_wallet</span>
             </span>
@@ -180,7 +226,7 @@ export const DashboardView: React.FC = () => {
           <div className="font-headline-md font-extrabold text-on-surface tabular-nums">
             {formatCurrency(totalLiquidity)}
           </div>
-          <span className="font-label-sm text-tertiary font-bold">4 حسابات وخزائن نشطة</span>
+          <span className="font-label-sm text-tertiary font-bold">رصيد الخزينة الإجمالي الموحد</span>
         </div>
 
         <div className="p-space-md rounded-2xl bg-surface-container-lowest/85 backdrop-blur-xl shadow-sm border border-outline-variant/20 flex flex-col justify-between gap-2">
@@ -193,7 +239,9 @@ export const DashboardView: React.FC = () => {
           <div className="font-headline-md font-extrabold text-on-surface tabular-nums">
             {orders.length} فاتورة
           </div>
-          <span className="font-label-sm text-outline">منها {pendingOrdersCount} قيد التجهيز/آجل</span>
+          <span className="font-label-sm text-outline">
+            {pendingOrdersCount} قيد الشحن/الانتظار • عربونات: {formatCurrency(metrics.pendingShippingDeposits)}
+          </span>
         </div>
 
         <div className="p-space-md rounded-2xl bg-surface-container-lowest/85 backdrop-blur-xl shadow-sm border border-outline-variant/20 flex flex-col justify-between gap-2">
@@ -217,16 +265,20 @@ export const DashboardView: React.FC = () => {
 
         <div className="p-space-md rounded-2xl bg-surface-container-lowest/85 backdrop-blur-xl shadow-sm border border-outline-variant/20 flex flex-col justify-between gap-2">
           <div className="flex items-center justify-between">
-            <span className="font-label-sm text-outline">المصروفات الشهرية</span>
+            <span className="font-label-sm text-outline">صافي الربح والمصروفات</span>
             <span className="w-9 h-9 rounded-xl bg-secondary-fixed text-secondary flex items-center justify-center">
               <span className="material-symbols-outlined text-xl">payments</span>
             </span>
           </div>
-          <div className="font-headline-md font-extrabold text-on-surface tabular-nums">
-            {formatCurrency(totalExpenses)}
+          <div
+            className={`font-headline-md font-extrabold tabular-nums ${
+              metrics.netProfit >= 0 ? 'text-emerald-600' : 'text-error'
+            }`}
+          >
+            {formatCurrency(metrics.netProfit)}
           </div>
           <span className="font-label-sm text-outline">
-            مديونيات العملاء: {formatCurrency(customers.reduce((s, c) => s + c.balance, 0))}
+            المصروفات: {formatCurrency(metrics.operatingExpenses)} • العملاء: {formatCurrency(customers.reduce((s, c) => s + c.balance, 0))}
           </span>
         </div>
       </div>
@@ -288,21 +340,25 @@ export const DashboardView: React.FC = () => {
               ))}
               <path d={areaPath} fill="url(#salesGrad)" />
               <path d={svgPath} fill="none" stroke="#ff6b57" strokeWidth="3.5" strokeLinecap="round" />
-              {points.map((val, idx) => {
-                const x = idx * (600 / (points.length - 1));
-                const y = 190 - (val / 85) * 166 - 10;
+              {chartSeries.map((pt, idx) => {
+                const x = idx * (600 / Math.max(1, chartSeries.length - 1));
+                const y = 190 - (pt.value / maxPoint) * 162 - 10;
                 return (
-                  <g key={idx}>
-                    <circle cx={x} cy={y} r="4.5" fill="#ffffff" stroke="#ae3123" strokeWidth="2.5" />
+                  <g key={`${pt.label}-${idx}`}>
+                    <circle cx={x} cy={y} r="4.5" fill="#ffffff" stroke="#ae3123" strokeWidth="2.5">
+                      <title>{`${pt.label}: ${formatCurrency(pt.value)}`}</title>
+                    </circle>
                   </g>
                 );
               })}
             </svg>
           </div>
           <div className="flex items-center justify-between text-xs text-outline pt-2 border-t border-outline-variant/15">
-            <span>بداية الفترة</span>
-            <span>منتصف الدورة</span>
-            <span className="font-bold text-primary">اليوم (أعلى ذروة مبيعات)</span>
+            <span>{chartSeries[0]?.label}</span>
+            <span>مبيعات الطلبات المكتملة</span>
+            <span className="font-bold text-primary">
+              {chartSeries[chartSeries.length - 1]?.label} ({formatCurrency(chartSeries[chartSeries.length - 1]?.value ?? 0)})
+            </span>
           </div>
         </div>
 
@@ -427,7 +483,7 @@ export const DashboardView: React.FC = () => {
                           ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                           : ord.status === 'آجل'
                           ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
-                          : ord.status === 'قيد التجهيز' || ord.status === 'قيد الشحن'
+                          : ord.status === 'قيد التجهيز' || ord.status === 'قيد الانتظار' || ord.status === 'قيد الشحن'
                           ? 'bg-tertiary-fixed text-tertiary'
                           : 'bg-error-container text-error'
                       }`}

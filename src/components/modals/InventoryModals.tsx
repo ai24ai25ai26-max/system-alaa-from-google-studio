@@ -3,9 +3,11 @@ import { useERP } from '../../context/ERPContext';
 import { formatCurrency, getProfitMarginPct } from '../../utils/format';
 import { SmartImage } from '../common/SmartImage';
 import { INITIAL_PRODUCTS } from '../../data/seedData';
+import { PhoneField } from '../common/PhoneField';
+import { isValidPhone, normalizeEgyptPhone } from '../../utils/egypt';
 
 export const AddProductModal: React.FC = () => {
-  const { modal, closeModal, suppliers, addProduct, updateProduct } = useERP();
+  const { modal, closeModal, suppliers, addProduct, updateProduct, addSupplier, showToast } = useERP();
   const editing = modal.type === 'product' ? modal.editProduct ?? null : null;
 
   const [name, setName] = useState(editing?.name ?? '');
@@ -20,6 +22,13 @@ export const AddProductModal: React.FC = () => {
   const [minStock, setMinStock] = useState(editing?.minStock ?? 10);
   const [supplierId, setSupplierId] = useState(editing?.supplierId ?? suppliers[0]?.id ?? 'sup-1');
 
+  // Inline quick add supplier state
+  const [showNewSupplier, setShowNewSupplier] = useState(false);
+  const [newSupName, setNewSupName] = useState('');
+  const [newSupPhone, setNewSupPhone] = useState('');
+  const [newSupInternational, setNewSupInternational] = useState(false);
+  const [newSupContact, setNewSupContact] = useState('');
+
   if (modal.type !== 'product') return null;
 
   const marginPct = getProfitMarginPct(costPrice, sellPrice);
@@ -27,6 +36,40 @@ export const AddProductModal: React.FC = () => {
   const handleGenerateBarcode = () => {
     const rand = Math.floor(100000000 + Math.random() * 899999999);
     setBarcode(`6221${rand}`);
+  };
+
+  const handleCreateInlineSupplier = () => {
+    if (!newSupName.trim() || !newSupPhone.trim()) {
+      showToast('بيانات المورد ناقصة', 'اكتب اسم المورد ورقم هاتفه على الأقل', 'warning');
+      return;
+    }
+    if (!isValidPhone(newSupPhone, newSupInternational)) {
+      showToast(
+        'رقم الهاتف غير صحيح',
+        newSupInternational ? 'أدخل رقم هاتف صحيح' : 'الرقم المصري يجب أن يتكون من 11 رقماً',
+        'warning'
+      );
+      return;
+    }
+    const cleanPhone = newSupInternational
+      ? newSupPhone.trim()
+      : normalizeEgyptPhone(newSupPhone) || newSupPhone.trim();
+
+    const created = addSupplier({
+      name: newSupName.trim(),
+      contactPerson: newSupContact.trim() || undefined,
+      category: category || 'توريدات تجارية عامة',
+      phone: cleanPhone,
+      email: 'supply@company.eg',
+      paymentTerms: 'كاش / آجل',
+      balance: 0,
+      status: 'نشط',
+    });
+    setSupplierId(created.id);
+    setShowNewSupplier(false);
+    setNewSupName('');
+    setNewSupPhone('');
+    setNewSupContact('');
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -45,7 +88,7 @@ export const AddProductModal: React.FC = () => {
       stock,
       minStock,
       supplierId,
-      supplierName: sup?.name ?? 'شركة الدلتا للصناعات والتوريدات',
+      supplierName: sup?.name ?? 'مورد عام',
       image: editing?.image ?? INITIAL_PRODUCTS[6].image,
       specLabel: editing?.specLabel ?? unit,
       isPosFeatured: editing?.isPosFeatured ?? true,
@@ -69,9 +112,9 @@ export const AddProductModal: React.FC = () => {
             </div>
             <div>
               <h3 className="font-headline-sm text-on-surface font-bold">
-                {editing ? `تعديل بطاقة الصنف: ${editing.name}` : 'إضافة بطاقة صنف ومنتج جديد'}
+                {editing ? `تعديل الصنف: ${editing.name}` : 'إضافة منتج جديد للمخزن'}
               </h3>
-              <span className="font-body-sm text-outline">حساب هامش الربح تلقائياً وتوليد الباركود</span>
+              <span className="font-body-sm text-outline">حساب نسبة الربح تلقائياً وتجهيز الباركود</span>
             </div>
           </div>
           <button
@@ -86,7 +129,7 @@ export const AddProductModal: React.FC = () => {
         <form onSubmit={handleSubmit} className="p-6 space-y-5 overflow-y-auto">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="flex flex-col gap-1.5 md:col-span-2">
-              <label className="font-label-md text-on-surface font-semibold">اسم المنتج التجاري *</label>
+              <label className="font-label-md text-on-surface font-semibold">اسم المنتج *</label>
               <input
                 type="text"
                 required
@@ -97,7 +140,7 @@ export const AddProductModal: React.FC = () => {
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label className="font-label-md text-on-surface font-semibold">القسم والتصنيف *</label>
+              <label className="font-label-md text-on-surface font-semibold">القسم *</label>
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
@@ -116,7 +159,7 @@ export const AddProductModal: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 rounded-xl bg-surface-container-low/50">
             <div className="flex flex-col gap-1.5">
               <label className="font-label-md text-on-surface font-semibold flex items-center justify-between">
-                <span>باركود السلعة</span>
+                <span>باركود الصنف</span>
                 <button
                   type="button"
                   onClick={handleGenerateBarcode}
@@ -133,7 +176,7 @@ export const AddProductModal: React.FC = () => {
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label className="font-label-md text-on-surface font-semibold">كود التخزين (SKU)</label>
+              <label className="font-label-md text-on-surface font-semibold">كود الصنف (SKU)</label>
               <input
                 type="text"
                 value={sku}
@@ -142,7 +185,7 @@ export const AddProductModal: React.FC = () => {
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label className="font-label-md text-on-surface font-semibold">الوحدة القياسية</label>
+              <label className="font-label-md text-on-surface font-semibold">الوحدة</label>
               <select
                 value={unit}
                 onChange={(e) => setUnit(e.target.value)}
@@ -158,8 +201,8 @@ export const AddProductModal: React.FC = () => {
 
           <div className="p-4 rounded-xl bg-surface-container-low/50 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="font-label-md text-on-surface font-bold">هيكل التكلفة والربحية التلقائية</span>
-              <span className="font-body-sm text-outline">يتم احتساب هامش الربح ديناميكياً</span>
+              <span className="font-label-md text-on-surface font-bold">الأسعار والتكلفة</span>
+              <span className="font-body-sm text-outline">يتم حساب نسبة الربح تلقائياً</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
               <div className="flex flex-col gap-1">
@@ -173,7 +216,7 @@ export const AddProductModal: React.FC = () => {
                 />
               </div>
               <div className="flex flex-col gap-1">
-                <label className="font-label-sm text-primary font-semibold">سعر بيع المستهلك</label>
+                <label className="font-label-sm text-primary font-semibold">سعر البيع</label>
                 <input
                   type="number"
                   step="0.5"
@@ -205,7 +248,7 @@ export const AddProductModal: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="flex flex-col gap-1.5">
-              <label className="font-label-md text-on-surface font-semibold">الرصيد بالمستودع</label>
+              <label className="font-label-md text-on-surface font-semibold">الكمية المتاحة بالمخزن</label>
               <input
                 type="number"
                 value={stock}
@@ -215,7 +258,7 @@ export const AddProductModal: React.FC = () => {
             </div>
             <div className="flex flex-col gap-1.5">
               <label className="font-label-md text-amber-700 dark:text-amber-300 font-semibold">
-                حد الأمان (تنبيه النقص)
+                تنبيه نقص المخزون عند
               </label>
               <input
                 type="number"
@@ -225,7 +268,19 @@ export const AddProductModal: React.FC = () => {
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label className="font-label-md text-on-surface font-semibold">المورد الرئيسي</label>
+              <div className="flex items-center justify-between gap-2">
+                <label className="font-label-md text-on-surface font-semibold">المورد الرئيسي</label>
+                <button
+                  type="button"
+                  onClick={() => setShowNewSupplier((prev) => !prev)}
+                  className="text-primary font-label-sm font-bold hover:underline flex items-center gap-0.5"
+                >
+                  <span className="material-symbols-outlined text-sm">
+                    {showNewSupplier ? 'close' : 'add'}
+                  </span>
+                  <span>{showNewSupplier ? 'إغلاق' : 'إضافة مورد جديد'}</span>
+                </button>
+              </div>
               <select
                 value={supplierId}
                 onChange={(e) => setSupplierId(e.target.value)}
@@ -240,6 +295,60 @@ export const AddProductModal: React.FC = () => {
             </div>
           </div>
 
+          {showNewSupplier && (
+            <div className="p-4 rounded-xl bg-tertiary-fixed/20 border border-tertiary/30 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="font-label-md font-bold text-on-surface flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-lg text-tertiary">local_shipping</span>
+                  <span>إضافة مورد جديد سريعاً</span>
+                </span>
+                <span className="text-xs text-outline">يُحفظ في دليل الموردين ويُختار تلقائياً للصنف</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
+                <div className="flex flex-col gap-1">
+                  <label className="font-label-sm text-on-surface font-semibold">اسم المورد / المصنع *</label>
+                  <input
+                    type="text"
+                    value={newSupName}
+                    onChange={(e) => setNewSupName(e.target.value)}
+                    placeholder="مثال: مصنع الفتح"
+                    className="h-10 px-3 rounded-xl bg-surface-container-lowest text-on-surface font-body-sm focus:outline-none"
+                  />
+                </div>
+                <PhoneField
+                  compact
+                  label="رقم الموبايل / واتساب"
+                  required
+                  value={newSupPhone}
+                  onChange={setNewSupPhone}
+                  isInternational={newSupInternational}
+                  onToggleInternational={setNewSupInternational}
+                  inputClassName="h-10 px-3 rounded-xl bg-surface-container-lowest text-on-surface font-mono text-xs focus:outline-none"
+                />
+                <div className="flex flex-col gap-1">
+                  <label className="font-label-sm text-on-surface font-semibold">اسم المسؤول (اختياري)</label>
+                  <input
+                    type="text"
+                    value={newSupContact}
+                    onChange={(e) => setNewSupContact(e.target.value)}
+                    placeholder="اختياري"
+                    className="h-10 px-3 rounded-xl bg-surface-container-lowest text-on-surface font-body-sm focus:outline-none"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={handleCreateInlineSupplier}
+                  className="h-9 px-4 rounded-xl bg-tertiary text-white font-label-sm font-bold shadow-sm hover:brightness-105 flex items-center gap-1"
+                >
+                  <span className="material-symbols-outlined text-base">check</span>
+                  <span>حفظ واختيار المورد</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="flex items-center justify-end gap-3 pt-2 border-t border-outline-variant/20">
             <button
               type="button"
@@ -253,7 +362,7 @@ export const AddProductModal: React.FC = () => {
               className="h-[42px] px-6 rounded-xl bg-gradient-to-l from-primary-container to-secondary-container text-on-primary font-label-md font-bold shadow-lg flex items-center gap-2"
             >
               <span className="material-symbols-outlined text-lg">save</span>
-              <span>{editing ? 'حفظ التعديلات' : 'حفظ الصنف بالمستودع'}</span>
+              <span>{editing ? 'حفظ التعديلات' : 'حفظ الصنف بالمخزن'}</span>
             </button>
           </div>
         </form>
@@ -269,7 +378,7 @@ export const StockAuditModal: React.FC = () => {
   const [selectedId, setSelectedId] = useState(initialProd?.id ?? '');
   const [adjustType, setAdjustType] = useState<'add' | 'deduct'>('add');
   const [qty, setQty] = useState(10);
-  const [reason, setReason] = useState('استلام شحنة توريد إضافية معتمدة');
+  const [reason, setReason] = useState('استلام بضاعة جديدة للمخزن');
 
   if (modal.type !== 'stock-audit') return null;
 
@@ -292,8 +401,8 @@ export const StockAuditModal: React.FC = () => {
               <span className="material-symbols-outlined text-2xl">swap_vert</span>
             </div>
             <div>
-              <h3 className="font-headline-sm text-on-surface font-bold">تسوية وجرد المخزون الفعلي</h3>
-              <span className="font-body-sm text-outline">تعديل فوري للرصيد مع قيد تسوية مخزني</span>
+              <h3 className="font-headline-sm text-on-surface font-bold">تعديل كمية المخزون</h3>
+              <span className="font-body-sm text-outline">زيادة أو خصم كمية الصنف المتاحة بالمخزن</span>
             </div>
           </div>
           <button
@@ -312,7 +421,7 @@ export const StockAuditModal: React.FC = () => {
         >
           {products.map((p) => (
             <option key={p.id} value={p.id}>
-              {p.name} ({p.sku}) — الرصيد: {p.stock}
+              {p.name} ({p.sku}) — المتاح: {p.stock}
             </option>
           ))}
         </select>
@@ -330,7 +439,7 @@ export const StockAuditModal: React.FC = () => {
             </div>
           </div>
           <div className="text-left shrink-0">
-            <span className="text-outline text-xs block">الرصيد الدفتري</span>
+            <span className="text-outline text-xs block">الكمية الحالية</span>
             <span className="font-mono text-headline-sm font-extrabold text-amber-700 dark:text-amber-300 tabular-nums">
               {activeProd.stock} {activeProd.unit}
             </span>
@@ -349,7 +458,7 @@ export const StockAuditModal: React.FC = () => {
               }`}
             >
               <span className="material-symbols-outlined text-lg">add_circle</span>
-              <span>إضافة بضاعة (وارد)</span>
+              <span>زيادة الكمية (وارد)</span>
             </button>
             <button
               type="button"
@@ -361,12 +470,12 @@ export const StockAuditModal: React.FC = () => {
               }`}
             >
               <span className="material-symbols-outlined text-lg">remove_circle</span>
-              <span>تسوية عجز / تالف</span>
+              <span>خصم كمية (عجز / تالف)</span>
             </button>
           </div>
 
           <div className="flex flex-col gap-1">
-            <label className="font-label-md text-on-surface font-semibold">الكمية المراد إضافتها أو خصمها</label>
+            <label className="font-label-md text-on-surface font-semibold">الكمية</label>
             <input
               type="number"
               min={1}
@@ -377,7 +486,7 @@ export const StockAuditModal: React.FC = () => {
           </div>
 
           <div className="flex flex-col gap-1">
-            <label className="font-label-md text-on-surface font-semibold">سبب التعديل / ملاحظات الجرد</label>
+            <label className="font-label-md text-on-surface font-semibold">سبب التعديل (اختياري)</label>
             <input
               type="text"
               value={reason}
@@ -400,7 +509,7 @@ export const StockAuditModal: React.FC = () => {
             onClick={handleConfirm}
             className="h-10 px-5 rounded-xl bg-primary-container text-on-primary font-label-md font-bold shadow-md"
           >
-            اعتماد التسوية وتحديث الرصيد
+            حفظ تعديل الكمية
           </button>
         </div>
       </div>

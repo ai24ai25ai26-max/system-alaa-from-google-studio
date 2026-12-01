@@ -14,6 +14,7 @@ export type NavPath =
 export type OrderStatus =
   | 'مكتمل'
   | 'قيد التجهيز'
+  | 'قيد الانتظار'
   | 'قيد الشحن'
   | 'مستلم'
   | 'مرتجع شحن'
@@ -29,9 +30,10 @@ export type PaymentMethod =
 
 export type ShippingCompany =
   | 'بدون شحن'
-  | 'بوسطة'
-  | 'مندوب خاص'
-  | 'أوتو'
+  | 'أرجنت'
+  | 'عربية ربع نقل'
+  | 'عربية نص نقل'
+  | 'عربية جامبو'
   | 'أخرى';
 
 export type ShippingPayer = 'customer' | 'merchant';
@@ -69,6 +71,7 @@ export interface OrderItem {
   sku: string;
   name: string;
   unitPrice: number;
+  costPrice: number;
   qty: number;
   image?: string;
 }
@@ -108,8 +111,8 @@ export interface Customer {
   phone: string;
   email: string;
   type: 'VIP' | 'نقدي' | 'آجل';
-  balance: number; // positive = customer owes us (مدين)
-  creditLimit: number;
+  balance: number; // positive = customer owes us
+  creditLimit?: number;
   totalPurchases: number;
   lastOrderDate: string;
   governorate?: string;
@@ -128,8 +131,8 @@ export interface Supplier {
   secondaryPhone?: string;
   email: string;
   totalSupplied: number;
-  balance: number; // positive = we owe supplier (دائن)
-  creditLimit: number;
+  balance: number; // positive = we owe supplier
+  creditLimit?: number;
   paymentTerms: string;
   lastSupplyDate: string;
   status: 'نشط' | 'مراجعة';

@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { useERP } from '../../context/ERPContext';
 import { ROLE_PRESETS } from '../../data/seedData';
 import { RoleId, UserPermissions } from '../../types/erp';
+import { PhoneField } from '../common/PhoneField';
+import { isValidPhone, normalizeEgyptPhone } from '../../utils/egypt';
 
 const PERMISSION_GROUPS: { title: string; items: { key: keyof UserPermissions; label: string }[] }[] = [
   {
@@ -10,23 +12,23 @@ const PERMISSION_GROUPS: { title: string; items: { key: keyof UserPermissions; l
       { key: 'pos_access', label: 'إصدار فواتير الكاشير POS' },
       { key: 'pos_discount', label: 'تطبيق خصومات يدوية' },
       { key: 'pos_delete_invoice', label: 'حذف أو إلغاء فواتير' },
-      { key: 'customers_credit', label: 'اعتماد البيع الآجل للعملاء' },
+      { key: 'customers_credit', label: 'تسجيل البيع الآجل للعملاء' },
     ],
   },
   {
     title: 'المخزون والمشتريات',
     items: [
-      { key: 'inventory_edit', label: 'إضافة وتعديل بطاقات الأصناف' },
-      { key: 'inventory_audit', label: 'اعتماد الجرد والتسويات' },
-      { key: 'suppliers_pay', label: 'إصدار أوامر التوريد والسداد' },
+      { key: 'inventory_edit', label: 'إضافة وتعديل المنتجات' },
+      { key: 'inventory_audit', label: 'تعديل كميات المخزون' },
+      { key: 'suppliers_pay', label: 'تسجيل المشتريات ودفع الموردين' },
     ],
   },
   {
     title: 'الخزينة والتقارير والأمان',
     items: [
-      { key: 'treasury_view', label: 'الاطلاع على أرصدة الخزائن' },
-      { key: 'treasury_transfer', label: 'تنفيذ مناقلات وتحويلات' },
-      { key: 'expenses_approve', label: 'تسجيل واعتماد المصروفات' },
+      { key: 'treasury_view', label: 'عرض رصيد الخزينة' },
+      { key: 'treasury_transfer', label: 'تعديل رصيد الخزينة للأدمين' },
+      { key: 'expenses_approve', label: 'تسجيل المصروفات' },
       { key: 'reports_net_profit', label: 'عرض صافي الأرباح والتقارير' },
       { key: 'settings_manage', label: 'تعديل إعدادات النظام والأمان' },
     ],
@@ -34,12 +36,13 @@ const PERMISSION_GROUPS: { title: string; items: { key: keyof UserPermissions; l
 ];
 
 export const AddUserModal: React.FC = () => {
-  const { modal, closeModal, addUser, updateUser } = useERP();
+  const { modal, closeModal, addUser, updateUser, showToast } = useERP();
   const editing = modal.type === 'user' ? modal.editUser ?? null : null;
 
   const [name, setName] = useState(editing?.name ?? '');
   const [email, setEmail] = useState(editing?.email ?? '');
   const [phone, setPhone] = useState(editing?.phone ?? '');
+  const [isInternational, setIsInternational] = useState(false);
   const [password, setPassword] = useState('Aladdin#2025');
   const [roleId, setRoleId] = useState<RoleId>(editing?.roleId ?? 'cashier');
   const [branch, setBranch] = useState(editing?.branch ?? 'الفرع الرئيسي - مدينة نصر');
@@ -71,6 +74,19 @@ export const AddUserModal: React.FC = () => {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !email.trim()) return;
+    if (phone.trim() && !isValidPhone(phone, isInternational)) {
+      showToast(
+        'رقم الهاتف غير صحيح',
+        isInternational ? 'أدخل رقم هاتف صحيح' : 'الرقم المصري يجب أن يتكون من 11 رقماً',
+        'warning'
+      );
+      return;
+    }
+    const cleanPhone = phone.trim()
+      ? isInternational
+        ? phone.trim()
+        : normalizeEgyptPhone(phone) || phone.trim()
+      : '01000000000';
     const roleLabel = ROLE_PRESETS[roleId].label;
 
     if (editing) {
@@ -78,7 +94,7 @@ export const AddUserModal: React.FC = () => {
         ...editing,
         name: name.trim(),
         email: email.trim(),
-        phone: phone.trim(),
+        phone: cleanPhone,
         roleId,
         roleLabel,
         branch,
@@ -91,7 +107,7 @@ export const AddUserModal: React.FC = () => {
       addUser({
         name: name.trim(),
         email: email.trim(),
-        phone: phone.trim() || '01000000000',
+        phone: cleanPhone,
         roleId,
         roleLabel,
         branch,
@@ -119,7 +135,7 @@ export const AddUserModal: React.FC = () => {
                 {editing ? `تعديل صلاحيات: ${editing.name}` : 'إضافة حساب مستخدم جديد وتعيين الصلاحيات'}
               </h2>
               <p className="font-body-sm text-outline">
-                تحديد الدور الوظيفي، الفروع المصرح بها، ومصفوفة الوصول الدقيق (RBAC)
+                تحديد الدور الوظيفي، الفروع المصرح بها، وصلاحيات الوصول
               </p>
             </div>
           </div>
@@ -134,7 +150,7 @@ export const AddUserModal: React.FC = () => {
 
         <form onSubmit={handleSubmit} className="p-6 space-y-5 overflow-y-auto">
           {/* Personal & Login Data */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-start">
             <div className="flex flex-col gap-1">
               <label className="font-label-sm text-on-surface font-semibold">الاسم الكامل للموظف *</label>
               <input
@@ -157,16 +173,13 @@ export const AddUserModal: React.FC = () => {
                 className="h-[42px] px-3 rounded-xl bg-surface-container-low text-on-surface font-mono text-sm focus:outline-none"
               />
             </div>
-            <div className="flex flex-col gap-1">
-              <label className="font-label-sm text-on-surface font-semibold">رقم الموبايل (واتساب)</label>
-              <input
-                type="text"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="010xxxxxxxx"
-                className="h-[42px] px-3 rounded-xl bg-surface-container-low text-on-surface font-mono text-sm focus:outline-none"
-              />
-            </div>
+            <PhoneField
+              label="رقم الموبايل / واتساب"
+              value={phone}
+              onChange={setPhone}
+              isInternational={isInternational}
+              onToggleInternational={setIsInternational}
+            />
             <div className="flex flex-col gap-1">
               <label className="font-label-sm text-on-surface font-semibold flex items-center justify-between">
                 <span>كلمة المرور</span>
